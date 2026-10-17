@@ -9,7 +9,7 @@ Two small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) ge
 
 - [Node.js](https://nodejs.org) 24, as set in `.nvmrc`. No npm packages needed.
 - [ExifTool](https://exiftool.org), only for the embed script: `brew install exiftool`
-- A Leonardo.ai API key (User Settings → API Access)
+- A Leonardo.ai API key (User Settings → API Access). See [Getting started with the Leonardo.ai API](https://docs.leonardo.ai/docs/getting-started).
 
 ## Setup
 
@@ -153,3 +153,9 @@ node leonardo-embed-metadata.mjs ./leonardo-october --include-signed
 | `node: .env: not found` | Create `.env` from `.env.example` (see Setup), and run from this folder. |
 | `Folder not found` (embed script) | Run the download script into that folder first. |
 | `ExifTool not found` | `brew install exiftool` |
+
+## Reference
+
+- [Leonardo.ai API documentation](https://docs.leonardo.ai/docs/getting-started)
+- [ExifTool documentation](https://exiftool.org)
+- [Content Credentials (C2PA)](https://contentcredentials.org)
