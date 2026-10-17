@@ -3,7 +3,24 @@
 // Usage:
 //   LEONARDO_API_KEY=your_key node leonardo-download.mjs 2026-09-01 2026-09-30 ./leonardo-images
 //
+// By default this downloads each original image plus every upscale of it. Upscales are
+// named after the original with the upscaler added, so they sort next to it:
+//   <original>.jpg, <original>_aurora-upscaler-creative.jpg, <original>_aurora-upscaler-precise.jpg
+// To download only some kinds of file, name them (they can be combined):
+//   --originals  original images (and music)
+//   --upscaled   upscales
+//   --videos     video MP4s
+// e.g. --upscaled --videos downloads upscales and videos but not the original images.
+//
 // Dates are inclusive (the end date includes that whole day).
+// Images keep the filenames Leonardo gave them. If two share a name, the
+// generation ID is added to the later one. Each image that has upscales gets its
+// own folder holding the original, its upscales and a JSON info file (prompt,
+// model, size, seed, date and upscalers). Videos are saved as MP4s next to their thumbnails.
+//
+// Re-running only downloads what's new: existing files are never overwritten (the hidden
+// .leonardo-downloaded.json in the folder tracks what's been saved), and info files are only
+// rewritten when new files are added to them.
 // Requires Node 18+ (built-in fetch). No npm packages needed.
 
 import fs from "node:fs/promises";
@@ -11,29 +28,134 @@ import path from "node:path";
 
 const API = "https://cloud.leonardo.ai/api/rest/v1";
 const KEY = process.env.LEONARDO_API_KEY;
-const [startArg, endArg, outArg = "./leonardo-images"] = process.argv.slice(2);
+const args = process.argv.slice(2);
+// Which kinds of file to download. With none of these options given, everything is downloaded.
+const KINDS = { originals: "--originals", upscales: "--upscaled", videos: "--videos" };
+const anyKind = Object.values(KINDS).some((flag) => args.includes(flag));
+const WANT = Object.fromEntries(Object.entries(KINDS).map(([k, flag]) => [k, !anyKind || args.includes(flag)]));
+const [startArg, endArg, outArg = "./leonardo-images"] = args.filter((a) => !a.startsWith("--"));
 
 if (!KEY || !startArg || !endArg) {
-  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR]");
+  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos]");
   console.error("Example: LEONARDO_API_KEY=abc123 node leonardo-download.mjs 2026-09-01 2026-09-30");
   process.exit(1);
 }
 
+if (/paste|your[_-]?key/i.test(KEY)) {
+  console.error("LEONARDO_API_KEY is still the placeholder. Put your real key in the .env file.");
+  process.exit(1);
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const start = new Date(`${startArg}T00:00:00`);
 const end = new Date(`${endArg}T23:59:59.999`);
+if (!DATE_RE.test(startArg) || !DATE_RE.test(endArg) || isNaN(start) || isNaN(end)) {
+  console.error("Dates must be in YYYY-MM-DD format, e.g. 2026-09-01");
+  process.exit(1);
+}
+if (start > end) {
+  console.error("START date must be on or before END date.");
+  process.exit(1);
+}
 const PAGE_SIZE = 50;
 
 const headers = { accept: "application/json", authorization: `Bearer ${KEY}` };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Retry on rate limits (429) and server errors (5xx) with backoff.
+async function fetchWithRetry(url, options, tries = 5) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, options);
+    if (res.ok || attempt >= tries || (res.status !== 429 && res.status < 500)) return res;
+    const wait = 1000 * 2 ** (attempt - 1);
+    console.warn(`${res.status} from server, retrying in ${wait / 1000}s...`);
+    await sleep(wait);
+  }
+}
+
 async function getJson(url) {
-  const res = await fetch(url, { headers });
+  const res = await fetchWithRetry(url, { headers });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}\n${await res.text()}`);
   return res.json();
 }
 
 async function exists(p) {
   try { await fs.access(p); return true; } catch { return false; }
+}
+
+// The filename Leonardo gave the image (the last part of its URL), made safe for macOS/Windows.
+function originalName(url, fallback) {
+  const pathname = new URL(url).pathname;
+  let name = path.basename(pathname);
+  try { name = decodeURIComponent(name); } catch {}
+  name = name.replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_").trim();
+  if (!path.extname(name)) name += path.extname(pathname) || ".jpg";
+  return name && name !== path.extname(name) ? name : `${fallback}.jpg`;
+}
+
+// The upscaler's name, taken from the start of the upscale's filename,
+// e.g. "aurora-upscaler-creative_-0.jpg" -> "aurora-upscaler-creative".
+function upscalerLabel(url) {
+  const label = originalName(url, "").split("_")[0].replace(/\.[^.]+$/, "").replace(/-\d*$/, "").toLowerCase();
+  return /[a-z]/.test(label) ? label : "upscaled";
+}
+
+// The extension matching a file's actual contents. Leonardo sometimes serves PNG or WebP
+// data under a .jpg name, which confuses photo apps and metadata tools.
+function realExtension(buf, fallback) {
+  const ascii = (start, end) => buf.subarray(start, end).toString("latin1");
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return ".jpg";
+  if (ascii(1, 4) === "PNG") return ".png";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return ".webp";
+  if (ascii(0, 3) === "GIF") return ".gif";
+  if (ascii(4, 8) === "ftyp") return ".mp4";
+  return fallback;
+}
+
+// Set the file's dates to when the image was generated, so Finder sorts them correctly.
+async function setFileTimes(file, date) {
+  try { await fs.utimes(file, date, date); } catch {}
+}
+
+// Leonardo stores upscales as "variations" of an image, tagged with a transformType
+// such as UPSCALE or UNIVERSAL_UPSCALER.
+const isUpscale = (v) => /UPSCALE/i.test(v.transformType ?? "") && v.url && v.status !== "FAILED";
+
+// Other settings to include in the info file when they're set (Leonardo's own field names).
+const EXTRA_SETTINGS = [
+  "negativePrompt", "presetStyle", "guidanceScale", "inferenceSteps", "scheduler", "initStrength",
+  "promptMagic", "promptMagicVersion", "promptMagicStrength", "photoReal", "photoRealStrength",
+  "alchemy", "ultra", "motionModel", "motionStrength", "imageToVideo", "public",
+];
+
+// An image's info file contents: prompt, model, size, seed, date, other settings and upscales.
+// `files` lists the files this info covers, e.g. { file, type: "original" | "video" | "upscale", upscaler }.
+function buildInfo(gen, created, modelName, imageName, files) {
+  const prefix = imageName.split("_")[0];
+  const fromFilename = /^[a-z][a-z0-9.-]*$/i.test(prefix) && !/^[0-9a-f-]{20,}$/i.test(prefix) ? prefix : null;
+  // Videos: the filename prefix can be cut short (e.g. "hailuo-2_3"), so use the video model.
+  const settings = {};
+  for (const key of EXTRA_SETTINGS) {
+    const v = gen[key];
+    if (v === null || v === undefined || v === "" || v === false || v === 0) continue;
+    settings[key] = v;
+  }
+  return {
+    prompt: gen.prompt ?? "",
+    model: modelName ?? gen.motionModel ?? fromFilename ?? gen.sdVersion ?? "Unknown",
+    modelVersion: gen.sdVersion ?? null,
+    modelId: gen.modelId ?? null,
+    created: created.toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" }),
+    createdUtc: created.toISOString(),
+    width: gen.imageWidth ?? null,
+    height: gen.imageHeight ?? null,
+    seed: gen.seed ?? null,
+    outputType: gen.outputType ?? "IMAGE",
+    settings,
+    upscales: files.filter((f) => f.type === "upscale").map(({ upscaler, file }) => ({ upscaler, file })),
+    files,
+    generationId: gen.id,
+  };
 }
 
 async function main() {
@@ -43,10 +165,79 @@ async function main() {
 
   await fs.mkdir(outArg, { recursive: true });
 
+  // Readable names for Leonardo's platform models (others fall back to the name in the filename).
+  const modelNames = {};
+  try {
+    const pm = await getJson(`${API}/platformModels`);
+    for (const m of pm.custom_models ?? []) modelNames[m.id] = m.name;
+  } catch {}
+
+  // Tracks which images are already downloaded, keyed by Leonardo image ID.
+  const manifestFile = path.join(outArg, ".leonardo-downloaded.json");
+  const manifest = (await exists(manifestFile))
+    ? JSON.parse(await fs.readFile(manifestFile, "utf8"))
+    : {};
+  const saveManifest = () => fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2));
+
+  // If the name is taken (e.g. the same prompt run twice), add the generation ID.
+  // `dir` is a subfolder of the output folder ("" for the output folder itself).
+  async function uniquePath(dir, name, genId) {
+    const file = path.join(outArg, dir, name);
+    if (!(await exists(file))) return file;
+    const { name: base, ext } = path.parse(name);
+    for (let n = 0; ; n++) {
+      const alt = path.join(outArg, dir, `${base}_${genId.slice(0, 8)}${n ? `_${n}` : ""}${ext}`);
+      if (!(await exists(alt))) return alt;
+    }
+  }
+
+  // The subfolder that groups an image with its upscales, named after the image.
+  // Remembered in the manifest so later runs add new upscales to the same folder.
+  async function groupFolder(imageId, name, genId) {
+    const key = `folder:${imageId}`;
+    if (!manifest[key]) {
+      // Folder names have no extension, so don't let uniquePath treat ".5-flash..." as one.
+      const base = path.parse(name).name;
+      let folder = base;
+      for (let n = 0; await exists(path.join(outArg, folder)); n++) {
+        folder = `${base}_${genId.slice(0, 8)}${n ? `_${n}` : ""}`;
+      }
+      manifest[key] = folder;
+      await saveManifest();
+    }
+    await fs.mkdir(path.join(outArg, manifest[key]), { recursive: true });
+    return manifest[key];
+  }
+
+  // Existing info files are left alone unless the files they cover have changed
+  // (e.g. a new upscale was downloaded), so re-runs don't rewrite them needlessly.
+  async function writeInfo(dir, key, base, info, genId, created) {
+    const file = manifest[key]
+      ? path.join(outArg, manifest[key])
+      : await uniquePath(dir, `${base}_info.json`, genId);
+    try {
+      const existing = JSON.parse(await fs.readFile(file, "utf8"));
+      if (JSON.stringify(existing.files) === JSON.stringify(info.files)) return;
+      infoUpdated++;
+    } catch {
+      infoCreated++;
+    }
+    await fs.writeFile(file, JSON.stringify(info, null, 2) + "\n");
+    await setFileTimes(file, created);
+    if (!manifest[key]) {
+      manifest[key] = path.relative(outArg, file);
+      await saveManifest();
+    }
+  }
+
   let offset = 0;
   let saved = 0;
   let skipped = 0;
+  let moved = 0;
+  let infoCreated = 0;
+  let infoUpdated = 0;
   let done = false;
+  const variationTypes = {};
 
   while (!done) {
     const data = await getJson(`${API}/generations/user/${userId}?offset=${offset}&limit=${PAGE_SIZE}`);
@@ -54,33 +245,118 @@ async function main() {
     if (gens.length === 0) break;
 
     for (const gen of gens) {
-      const created = new Date(gen.createdAt);
+      // Leonardo's timestamps are UTC but often lack the "Z", which JS would read as local time.
+      const ts = gen.createdAt;
+      const created = new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(ts) ? ts : `${ts}Z`);
 
       if (created > end) continue;           // newer than range, keep paging back
       if (created < start) { done = true; break; } // older than range, stop
 
-      const day = gen.createdAt.slice(0, 10);
       const images = gen.generated_images ?? [];
+      const infoGroups = []; // { key, dir, name } for each info file to write after downloading
+      const infoBase = (name) => path.parse(name).name.replace(/[-_]\d+$/, "");
+      const modelName = modelNames[gen.modelId];
+      let firstName = null;
+      let anyLoose = false; // something from this generation is saved outside a group folder
 
+      // Work out what to download: each original image and/or its upscales.
+      // An image with upscales gets its own folder holding the original, the upscales and an info file.
+      // Videos are saved as an MP4 next to their JPG thumbnail.
+      const downloads = [];
       for (let i = 0; i < images.length; i++) {
-        const url = images[i].url;
-        if (!url) continue;
-        const ext = path.extname(new URL(url).pathname) || ".jpg";
-        const file = path.join(outArg, `${day}_${gen.id}_${i + 1}${ext}`);
+        const img = images[i];
+        if (!img.url) continue;
+        const name = originalName(img.url, `${gen.id}_${i}`);
+        firstName ??= name;
 
-        if (await exists(file)) { skipped++; continue; }
+        const upscales = [];
+        if (WANT.upscales) {
+          const labelsUsed = {};
+          for (const v of img.generated_image_variation_generics ?? []) {
+            variationTypes[v.transformType] = (variationTypes[v.transformType] ?? 0) + 1;
+            if (!isUpscale(v)) continue;
+            // Same upscaler used more than once on this image: number them _2, _3, ...
+            let label = upscalerLabel(v.url);
+            labelsUsed[label] = (labelsUsed[label] ?? 0) + 1;
+            if (labelsUsed[label] > 1) label += `_${labelsUsed[label]}`;
+            const ext = path.extname(new URL(v.url).pathname) || path.extname(name);
+            upscales.push({ id: v.id, url: v.url, name: `${path.parse(name).name}_${label}${ext}`, type: "upscale", upscaler: label });
+          }
+        }
 
-        const res = await fetch(url);
+        const videoUrl = img.motionMP4URL ?? (/\.mp4$/i.test(img.urls?.asset ?? "") ? img.urls.asset : null);
+        const originals = [];
+        if (WANT.originals) originals.push({ id: img.id, url: img.url, name, type: "original" });
+        if (WANT.videos && videoUrl) originals.push({ id: `video:${img.id}`, url: videoUrl, name: `${path.parse(name).name}.mp4`, type: "video" });
+
+        if (upscales.length === 0) {
+          if (originals.length === 0) continue;
+          for (const o of originals) downloads.push({ ...o, dir: "", group: "loose" });
+          anyLoose = true;
+          continue;
+        }
+
+        const imageKey = img.id ?? `${gen.id}_${i}`;
+        const dir = await groupFolder(imageKey, name, gen.id);
+        const group = `infojson:${imageKey}`;
+        infoGroups.push({ key: group, dir, name });
+        for (const o of originals) downloads.push({ ...o, dir, group });
+        for (const u of upscales) downloads.push({ ...u, dir, group });
+      }
+
+      // Nothing of the requested kinds in this generation (and so no info file for it).
+      if (downloads.length === 0) continue;
+
+      for (const d of downloads) {
+        const { id, url, name, dir } = d;
+        // Already downloaded on an earlier run (even if the file was renamed to avoid a clash).
+        if (id && manifest[id]) {
+          d.saved = manifest[id];
+          skipped++;
+          // An image saved loose that has since been upscaled: move it into its new group folder.
+          if (path.dirname(d.saved) !== (dir || ".") && (await exists(path.join(outArg, d.saved)))) {
+            const target = await uniquePath(dir, path.basename(d.saved), gen.id);
+            await fs.rename(path.join(outArg, d.saved), target);
+            d.saved = manifest[id] = path.relative(outArg, target);
+            await saveManifest();
+            moved++;
+            console.log(`Moved ${target}`);
+          }
+          continue;
+        }
+
+        const res = await fetchWithRetry(url);
         if (!res.ok) { console.warn(`Failed: ${url} (${res.status})`); continue; }
-        await fs.writeFile(file, Buffer.from(await res.arrayBuffer()));
+        const buf = Buffer.from(await res.arrayBuffer());
+        const { name: base, ext } = path.parse(name);
+        const file = await uniquePath(dir, base + realExtension(buf, ext), gen.id);
+        await fs.writeFile(file, buf);
+        await setFileTimes(file, created);
+        d.saved = path.relative(outArg, file);
+        if (id) {
+          manifest[id] = d.saved;
+          await saveManifest();
+        }
         saved++;
         console.log(`Saved ${file}`);
       }
 
-      // Save the prompt alongside the images so you know what made them.
-      const promptFile = path.join(outArg, `${day}_${gen.id}_prompt.txt`);
-      if (!(await exists(promptFile)) && gen.prompt) {
-        await fs.writeFile(promptFile, gen.prompt);
+      // Write the info files, listing the files each one covers under their saved names.
+      // Images that aren't in a group folder share one info file per generation.
+      if (anyLoose && firstName) {
+        infoGroups.push({ key: `infojson:${gen.id}`, dir: "", name: firstName, loose: true });
+      } else if (manifest[`infojson:${gen.id}`]) {
+        // Every loose image of this generation has moved into a group folder: drop the old info file.
+        await fs.rm(path.join(outArg, manifest[`infojson:${gen.id}`]), { force: true });
+        delete manifest[`infojson:${gen.id}`];
+        await saveManifest();
+      }
+      for (const g of infoGroups) {
+        const files = downloads
+          .filter((d) => d.saved && (g.loose ? d.group === "loose" : d.group === g.key))
+          .map(({ saved, type, upscaler }) => ({ file: path.basename(saved), type, ...(upscaler && { upscaler }) }));
+        const info = buildInfo(gen, created, modelName, g.name, files);
+        await writeInfo(g.dir, g.key, infoBase(g.name), info, gen.id, created);
       }
     }
 
@@ -88,7 +364,13 @@ async function main() {
     await sleep(300); // be gentle with the API
   }
 
-  console.log(`\nDone. Saved ${saved} image(s), skipped ${skipped} already downloaded.`);
+  console.log(`\nDone. Saved ${saved} new file(s), skipped ${skipped} already downloaded.`);
+  console.log(`Info files: ${infoCreated} new, ${infoUpdated} updated with new files, the rest unchanged.`);
+  if (moved) console.log(`Moved ${moved} file(s) into group folders because they now have upscales.`);
+  if (WANT.upscales) {
+    const seen = Object.entries(variationTypes).map(([t, n]) => `${t} (${n})`).join(", ");
+    console.log(`Variation types found in this date range: ${seen || "none"}`);
+  }
 }
 
 main().catch((err) => {
