@@ -7,11 +7,17 @@ Two small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) ge
 
 ## Requirements
 
-- [Node.js](https://nodejs.org) 20.6 or newer (for `--env-file`). No npm packages needed.
+- [Node.js](https://nodejs.org) 24, as set in `.nvmrc`. No npm packages needed.
 - [ExifTool](https://exiftool.org), only for the embed script: `brew install exiftool`
 - A Leonardo.ai API key (User Settings → API Access)
 
 ## Setup
+
+If you use [nvm](https://github.com/nvm-sh/nvm), switch to the project's Node version:
+
+```bash
+nvm use
+```
 
 Copy the example environment file and paste your key into it:
 

@@ -21,7 +21,7 @@
 // Re-running only downloads what's new: existing files are never overwritten (the hidden
 // .leonardo-downloaded.json in the folder tracks what's been saved), and info files are only
 // rewritten when new files are added to them.
-// Requires Node 18+ (built-in fetch). No npm packages needed.
+// Requires Node 24 (see .nvmrc). No npm packages needed.
 
 import fs from "node:fs/promises";
 import path from "node:path";
