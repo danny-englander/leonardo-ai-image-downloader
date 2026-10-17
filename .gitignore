@@ -1,0 +1,12 @@
+# Your real API key
+.env
+
+# Downloaded images, videos and metadata
+leonardo-*/
+
+# Logs
+*.log
+
+# macOS and editor files
+.DS_Store
+*.code-workspace
