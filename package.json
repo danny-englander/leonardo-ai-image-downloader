@@ -1,0 +1,13 @@
+{
+  "name": "leonardo-ai-image-downloader",
+  "version": "1.0.1",
+  "description": "Download Leonardo.ai images, upscales and videos by date range, and embed their metadata.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
