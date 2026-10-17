@@ -1,0 +1,149 @@
+# Leonardo.ai downloader
+
+Two small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) generations:
+
+- **`leonardo-download.mjs`** downloads your images, upscales and videos for a date range, keeping Leonardo's filenames, grouping each image with its upscales, and saving a JSON info file with the prompt, model, size, seed and date.
+- **`leonardo-embed-metadata.mjs`** copies that information into the files themselves (EXIF, IPTC and XMP), so it shows up in Lightroom, Bridge, Photoshop and other apps.
+
+## Requirements
+
+- [Node.js](https://nodejs.org) 20.6 or newer (for `--env-file`). No npm packages needed.
+- [ExifTool](https://exiftool.org), only for the embed script: `brew install exiftool`
+- A Leonardo.ai API key (User Settings → API Access)
+
+## Setup
+
+Copy the example environment file and paste your key into it:
+
+```bash
+cp .env.example .env
+```
+
+```
+LEONARDO_API_KEY=your-key-here
+```
+
+`.env` is ignored by git, so your key stays out of the repository.
+
+## Usage
+
+Download a month, then embed the metadata:
+
+```bash
+node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-october
+```
+
+```bash
+node leonardo-embed-metadata.mjs ./leonardo-october
+```
+
+Dates are `YYYY-MM-DD`, inclusive, in your local time zone. The folder is created if needed.
+
+### Choosing what to download
+
+By default everything is downloaded. To download only some kinds of file, name them (they can be combined):
+
+| Option | Downloads |
+|---|---|
+| `--originals` | Original images (and music) |
+| `--upscaled` | Upscales |
+| `--videos` | Video MP4s |
+
+For example, upscales and videos but not the original images:
+
+```bash
+node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-october-upscales --upscaled --videos
+```
+
+### Running again
+
+Re-running either script only handles what's new, so you can run a month again at the end of the month:
+
+- Files already downloaded are skipped, and existing files are never overwritten.
+- Info files are only rewritten when new files (such as a new upscale) are added to them.
+- An image downloaded before it was upscaled is moved into its new folder alongside the upscale.
+- The embed script only writes to files it hasn't tagged yet. Add `--force` to re-tag everything.
+
+Each output folder has a hidden `.leonardo-downloaded.json` that records what's been downloaded. Keep it: without it, the next run downloads everything again.
+
+## What you get
+
+```
+leonardo-october/
+  gpt-image-2_A_dahlia-0/                        ← an image with upscales gets its own folder
+    gpt-image-2_A_dahlia-0.jpg                     original
+    gpt-image-2_A_dahlia-0_aurora-upscaler-creative.jpg
+    gpt-image-2_A_dahlia-0_aurora-upscaler-precise.jpg
+    gpt-image-2_A_dahlia_info.json
+  nano-banana-2_A_cat-0.jpg                      ← images without upscales stay at the top level
+  nano-banana-2_A_cat_info.json
+  hailuo-2_3_Clouds_moving-0.jpg                 ← video thumbnail
+  hailuo-2_3_Clouds_moving-0.mp4                 ← video
+  hailuo-2_3_Clouds_moving_info.json
+```
+
+- Filenames are the ones Leonardo gave each file. Upscales add the upscaler's name; the same upscaler used twice adds `_2`, `_3`, and so on.
+- If two files would share a name (for example, the same prompt run twice), the first 8 characters of the generation ID are added to the later one.
+- Files Leonardo serves with the wrong extension (PNG or WebP data named `.jpg`) are saved with the correct one.
+- File dates are set to when each image was generated, so sorting by date in Finder works.
+
+### Info files
+
+Each `_info.json` holds:
+
+```json
+{
+  "prompt": "A mosaic of a dolphin leaping above the waves…",
+  "model": "krea-2",
+  "modelVersion": "MODEL_MATRIX",
+  "modelId": "923d928b-…",
+  "created": "September 24, 2026 at 10:38 AM",
+  "createdUtc": "2026-09-24T17:38:14.175Z",
+  "width": 912,
+  "height": 1144,
+  "seed": 3128445851,
+  "outputType": "IMAGE",
+  "settings": {},
+  "upscales": [{ "upscaler": "aurora-upscaler-creative", "file": "…_aurora-upscaler-creative.jpg" }],
+  "files": [
+    { "file": "…-0.jpg", "type": "original" },
+    { "file": "…-0_aurora-upscaler-creative.jpg", "type": "upscale", "upscaler": "aurora-upscaler-creative" }
+  ],
+  "generationId": "1f1b83eb-…"
+}
+```
+
+`settings` lists any other settings Leonardo returns for the generation, such as negative prompt, guidance scale, preset style or video model. Many newer models don't report these, so it's often empty. Model names come from Leonardo's model list where available, otherwise from the filename (or the video model for videos).
+
+## Embedded metadata
+
+The embed script writes JPG, PNG, WebP and MP4 files:
+
+| Field | Contents |
+|---|---|
+| Description / caption (XMP, EXIF, IPTC, QuickTime, PNG) | The prompt |
+| Keywords | Leonardo.ai, AI generated, the model, and the upscaler for upscales |
+| Date taken | When it was generated |
+| Software / creator tool | e.g. `Leonardo.ai krea-2, upscaled with aurora-upscaler-creative` |
+| IPTC AI fields | Marked as AI-generated, with the AI system and prompt |
+| User comment | The full info JSON |
+
+MP3s are skipped, as ExifTool can't write audio tags.
+
+### Content Credentials (C2PA)
+
+Many models sign their output with [Content Credentials](https://contentcredentials.org), a tamper-evident record of how the file was made. Changing the file, including adding metadata, makes those credentials show as modified. So by default the embed script **skips signed files** and leaves them byte-for-byte untouched; their information is still in the info JSON. To embed into them anyway:
+
+```bash
+node leonardo-embed-metadata.mjs ./leonardo-october --include-signed
+```
+
+## Troubleshooting
+
+| Message | Fix |
+|---|---|
+| `401 Unauthorized` | The API key is wrong, revoked or incomplete. Check `.env`, or create a new key. |
+| `LEONARDO_API_KEY is still the placeholder` | Paste your real key into `.env`. |
+| `node: .env: not found` | Create `.env` from `.env.example` (see Setup), and run from this folder. |
+| `Folder not found` (embed script) | Run the download script into that folder first. |
+| `ExifTool not found` | `brew install exiftool` |
