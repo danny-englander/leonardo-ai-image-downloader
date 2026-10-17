@@ -1,5 +1,7 @@
 # Leonardo.ai downloader
 
+[![CI](https://github.com/danny-englander/leonardo-ai-image-downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/danny-englander/leonardo-ai-image-downloader/actions/workflows/ci.yml)
+
 Two small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) generations:
 
 - **`leonardo-download.mjs`** downloads your images, upscales and videos for a date range, keeping Leonardo's filenames, grouping each image with its upscales, and saving a JSON info file with the prompt, model, size, seed and date.
@@ -143,6 +145,16 @@ Many models sign their output with [Content Credentials](https://contentcredenti
 ```bash
 node leonardo-embed-metadata.mjs ./leonardo-october --include-signed
 ```
+
+## Tests
+
+The tests run both scripts against a fake Leonardo API, so they need no API key or network access. The embed tests need ExifTool and are skipped without it.
+
+```bash
+npm test
+```
+
+They also run on GitHub Actions for every push and pull request.
 
 ## Troubleshooting
 
