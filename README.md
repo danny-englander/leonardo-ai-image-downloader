@@ -3,7 +3,7 @@
 Two small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) generations:
 
 - **`leonardo-download.mjs`** downloads your images, upscales and videos for a date range, keeping Leonardo's filenames, grouping each image with its upscales, and saving a JSON info file with the prompt, model, size, seed and date.
-- **`leonardo-embed-metadata.mjs`** copies that information into the files themselves (EXIF, IPTC and XMP), so it shows up in Lightroom, Bridge, Photoshop and other apps.
+- **`leonardo-embed-metadata.mjs`** copies that information into the files themselves (EXIF, IPTC and XMP), so it shows up in Lightroom, Bridge, Photoshop and other apps. Files signed with C2PA Content Credentials are skipped by default, so their credentials stay valid (see [Content Credentials](#content-credentials-c2pa)).
 
 ## Requirements
 
