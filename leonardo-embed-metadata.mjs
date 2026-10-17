@@ -131,11 +131,12 @@ function argsFor(file, info, entry) {
 
 // One ExifTool pass over the files to find which carry C2PA Content Credentials (stored in
 // JUMBF boxes) and which this script has already tagged (CreatorTool starts with "Leonardo.ai").
+// Paths are reported as given ($Directory/$FileName), not symlink-resolved, so they match ours.
 async function scanFiles(files, tmpDir) {
   const listFile = path.join(tmpDir, "check.txt");
   await fs.writeFile(listFile, files.join("\n") + "\n");
   const r = spawnSync("exiftool",
-    ["-q", "-q", "-m", "-api", "MissingTagValue=", "-p", "$FilePath\t$JUMBF:JUMDLabel\t$XMP-xmp:CreatorTool", "-@", listFile],
+    ["-q", "-q", "-m", "-api", "MissingTagValue=", "-p", "$Directory/$FileName\t$JUMBF:JUMDLabel\t$XMP-xmp:CreatorTool", "-@", listFile],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const signed = new Set();
   const tagged = new Set();
