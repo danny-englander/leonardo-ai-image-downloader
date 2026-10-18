@@ -156,6 +156,16 @@ npm test
 
 They also run on GitHub Actions for every push and pull request.
 
+## Releasing
+
+From a clean `main` branch, run one of:
+
+```bash
+npm run release -- patch
+```
+
+Use `minor` or `major` instead of `patch` for bigger changes. This runs the tests, bumps the version in `package.json`, commits it, tags it (e.g. `v1.0.2`), and pushes the commit and tag. The tag starts the Release workflow on GitHub Actions, which runs the tests again and publishes a GitHub release with notes generated from the commits since the last tag.
+
 ## Troubleshooting
 
 | Message | Fix |
