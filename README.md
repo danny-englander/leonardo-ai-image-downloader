@@ -45,7 +45,24 @@ node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-octo
 node leonardo-embed-metadata.mjs ./leonardo-october
 ```
 
-Dates are `YYYY-MM-DD`, inclusive, in your local time zone. The folder is created if needed.
+Dates are `YYYY-MM-DD`, inclusive, in your local time zone. The folder is created if needed. Without a folder, files go to `./leonardo-images`.
+
+### Saving somewhere else
+
+The folder can be any path, such as an external drive:
+
+```bash
+node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 /Volumes/MyDrive/Leonardo/2026-10
+```
+
+```bash
+node leonardo-embed-metadata.mjs /Volumes/MyDrive/Leonardo/2026-10
+```
+
+- Give only one folder. It must come right after the two dates, and options like `--originals` go after it.
+- Put the path in quotes if it contains spaces: `"/Volumes/My Drive/Leonardo"`.
+- Make sure the drive is mounted first.
+- Keep using the same folder for later runs of the same dates, so its `.leonardo-downloaded.json` can skip what's already there.
 
 ### Choosing what to download
 
