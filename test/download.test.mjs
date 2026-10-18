@@ -60,7 +60,6 @@ test("downloads originals, upscales and videos, grouping upscaled images in fold
     "flux_a_pool-0/flux_a_pool_info.json",
     "flux_a_pool-1.jpg",
     "flux_a_pool_info.json",
-    "hailuo-2_3_a_doll-0.jpg",
     "hailuo-2_3_a_doll-0.mp4",
     "hailuo-2_3_a_doll_info.json",
   ]);
@@ -82,7 +81,7 @@ test("writes info JSON with prompt, model, settings and the files it covers", ()
   const doll = readJson(path.join(out, "hailuo-2_3_a_doll_info.json"));
   assert.equal(doll.model, "HAILUO2_3"); // videos use the video model
   assert.equal(doll.settings.motionModel, "HAILUO2_3");
-  assert.deepEqual(doll.files.map((f) => f.file), ["hailuo-2_3_a_doll-0.jpg", "hailuo-2_3_a_doll-0.mp4"]);
+  assert.deepEqual(doll.files.map((f) => f.file), ["hailuo-2_3_a_doll-0.mp4"]); // no reference JPG
 
   // File dates are set to the generation time.
   const mtime = fs.statSync(path.join(out, "flux_a_pool-1.jpg")).mtime.toISOString();
@@ -169,9 +168,9 @@ test("--upscaled --videos downloads upscales and videos but no original images",
   ]);
 });
 
-test("--originals downloads original images only, without folders", () => {
+test("--originals downloads original images only, without folders or video reference images", () => {
   const out = tempDir();
   run(DOWNLOAD, [...RANGE, out, "--originals"], { scenario: september() });
   assert.deepEqual(listFiles(out).filter((f) => !f.endsWith(".json")),
-    ["flux_a_pool-0.jpg", "flux_a_pool-1.jpg", "hailuo-2_3_a_doll-0.jpg"]);
+    ["flux_a_pool-0.jpg", "flux_a_pool-1.jpg"]);
 });

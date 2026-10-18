@@ -85,7 +85,6 @@ leonardo-october/
     gpt-image-2_A_dahlia_info.json
   nano-banana-2_A_cat-0.jpg                      ← images without upscales stay at the top level
   nano-banana-2_A_cat_info.json
-  hailuo-2_3_Clouds_moving-0.jpg                 ← video thumbnail
   hailuo-2_3_Clouds_moving-0.mp4                 ← video
   hailuo-2_3_Clouds_moving_info.json
 ```
@@ -94,6 +93,7 @@ leonardo-october/
 - If two files would share a name (for example, the same prompt run twice), the first 8 characters of the generation ID are added to the later one.
 - Files Leonardo serves with the wrong extension (PNG or WebP data named `.jpg`) are saved with the correct one.
 - File dates are set to when each image was generated, so sorting by date in Finder works.
+- Videos are saved without the reference image they were made from, since that image is already saved from its own generation.
 
 ### Info files
 

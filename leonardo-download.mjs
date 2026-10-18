@@ -261,7 +261,7 @@ async function main() {
 
       // Work out what to download: each original image and/or its upscales.
       // An image with upscales gets its own folder holding the original, the upscales and an info file.
-      // Videos are saved as an MP4 next to their JPG thumbnail.
+      // Videos are saved as just the MP4: their JPG is the reference image, already saved from its own generation.
       const downloads = [];
       for (let i = 0; i < images.length; i++) {
         const img = images[i];
@@ -286,7 +286,8 @@ async function main() {
 
         const videoUrl = img.motionMP4URL ?? (/\.mp4$/i.test(img.urls?.asset ?? "") ? img.urls.asset : null);
         const originals = [];
-        if (WANT.originals) originals.push({ id: img.id, url: img.url, name, type: "original" });
+        const isVideo = videoUrl || gen.outputType === "VIDEO";
+        if (WANT.originals && !isVideo) originals.push({ id: img.id, url: img.url, name, type: "original" });
         if (WANT.videos && videoUrl) originals.push({ id: `video:${img.id}`, url: videoUrl, name: `${path.parse(name).name}.mp4`, type: "video" });
 
         if (upscales.length === 0) {
