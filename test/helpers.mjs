@@ -60,10 +60,11 @@ export function run(script, args, { scenario, key = "test-api-key" } = {}) {
   return spawnSync(process.execPath, [...nodeArgs, script, ...args], { env, encoding: "utf8" });
 }
 
-// Every file under dir (relative paths, sorted), excluding the hidden tracking file.
+// Every file under dir (relative paths, sorted), excluding the hidden tracking file and the embed log.
 export function listFiles(dir) {
   return fs.readdirSync(dir, { recursive: true })
-    .filter((f) => fs.statSync(path.join(dir, f)).isFile() && !f.endsWith(".leonardo-downloaded.json"))
+    .filter((f) => fs.statSync(path.join(dir, f)).isFile()
+      && !f.endsWith(".leonardo-downloaded.json") && f !== "leonardo-embed-log.txt")
     .sort();
 }
 

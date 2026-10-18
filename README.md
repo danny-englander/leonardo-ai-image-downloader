@@ -151,9 +151,43 @@ The embed script writes JPG, PNG, WebP and MP4 files:
 | Date taken | When it was generated |
 | Software / creator tool | e.g. `Leonardo.ai krea-2, upscaled with aurora-upscaler-creative` |
 | IPTC AI fields | Marked as AI-generated, with the AI system and prompt |
-| User comment | The full info JSON |
+| User comment (EXIF; QuickTime Comment for videos) | The full info JSON, plus `file` and `fileType` (`original` or `upscale`) for that file |
+
+The user comment keeps everything from the info file with the image, even if the two get separated. Lightroom Classic shows it as User Comment in the Metadata panel.
 
 MP3s are skipped, as ExifTool can't write audio tags.
+
+### Log file
+
+Each run is added to the end of `leonardo-embed-log.txt` in the folder: when it ran, the options used, a summary of counts, then the files that were tagged, failed (with ExifTool's error), skipped for Content Credentials, not writable or missing. Already-tagged files are only counted.
+
+```
+========================================================================
+Run      Sunday, October 18, 2026 at 2:15 PM
+Folder   /Volumes/MyDrive/Leonardo/2026-10
+Options  none
+
+Summary
+  Tagged               2
+  Errors               1
+  Unchanged            0
+  Already tagged      40
+  Skipped (C2PA)       0
+  Not writable         1
+  Missing              0
+  No file list         0
+
+Tagged (2)
+  flux_a_pool-0/flux_a_pool-0.jpg
+  flux_a_pool-0/flux_a_pool-0_aurora-upscaler-creative.jpg
+
+Errors (1)
+  flux_a_pool-1.png
+      Error: Not a valid PNG (looks more like a TXT)
+
+Not writable (1)
+  elevenlabs_song-0.mp3
+```
 
 ### Content Credentials (C2PA)
 

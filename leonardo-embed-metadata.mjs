@@ -7,6 +7,7 @@
 // Requires ExifTool (brew install exiftool). Re-running only touches files that haven't been
 // tagged yet (e.g. new downloads). Add --force to re-tag everything; values are replaced, not duplicated.
 // Writes JPG, PNG, WebP and MP4. MP3s are skipped (ExifTool can't write audio tags).
+// Each run is added to leonardo-embed-log.txt in the folder, listing what happened to each file.
 //
 // Files with signed Content Credentials (C2PA) are skipped, because changing them would make
 // the credentials show as tampered. Add --include-signed to embed into those too.
@@ -126,7 +127,20 @@ function argsFor(file, info, entry) {
       );
     }
   }
-  return [...args, file, "-execute"];
+  return args;
+}
+
+// ExifTool runs every file in one process, so each file's command prints a numbered marker on
+// stdout and stderr when it finishes. Splitting the output at the markers gives each file's result.
+const marker = (i) => `@@leonardo-embed-done ${i}`;
+function splitByFile(text) {
+  const out = [];
+  let lines = [];
+  for (const line of (text ?? "").split("\n")) {
+    const m = line.match(/^@@leonardo-embed-done (\d+)$/);
+    if (m) { out[m[1]] = lines; lines = []; } else if (line.trim()) lines.push(line.trim());
+  }
+  return out;
 }
 
 // One ExifTool pass over the files to find which carry C2PA Content Credentials (stored in
@@ -148,49 +162,90 @@ async function scanFiles(files, tmpDir) {
   return { signed, tagged };
 }
 
+// Each run is added to the end of a log in the folder: when it ran, a summary, and every file
+// grouped by what happened to it. Already-tagged files are only counted, as re-runs have many.
+const LOG_FILE = path.join(folder, "leonardo-embed-log.txt");
+async function writeLog(r) {
+  const groups = [
+    ["Tagged", r.updated],
+    ["Errors", r.failed],
+    ["Unchanged", r.unchanged],
+    ["Already tagged", r.alreadyTagged],
+    ["Skipped (C2PA)", r.signed],
+    ["Not writable", r.notWritable],
+    ["Missing", r.missing],
+    ["No file list", r.noFileList],
+  ];
+  const options = [FORCE && "--force", INCLUDE_SIGNED && "--include-signed"].filter(Boolean).join(" ");
+  const out = [
+    "=".repeat(72),
+    `Run      ${new Date().toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" })}`,
+    `Folder   ${path.resolve(folder)}`,
+    `Options  ${options || "none"}`,
+    "",
+    "Summary",
+    ...groups.map(([label, items]) => `  ${label.padEnd(16)}${String(items.length).padStart(6)}`),
+  ];
+  for (const [label, items] of groups) {
+    if (items.length === 0 || items === r.alreadyTagged) continue;
+    out.push("", `${label} (${items.length})`);
+    for (const { file, notes = [] } of items) {
+      out.push(`  ${path.relative(folder, file)}`, ...notes.map((n) => `      ${n}`));
+    }
+  }
+  try {
+    await fs.appendFile(LOG_FILE, out.join("\n") + "\n\n");
+  } catch (err) {
+    console.warn(`Couldn't write the log file: ${err.message}`);
+  }
+}
+
 const infoFiles = await findInfoFiles(folder);
 const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "leonardo-exif-"));
 const candidates = [];
 const lines = [];
-let queued = 0;
-let skipped = 0;
-let signedSkipped = 0;
-let taggedSkipped = 0;
+const queue = [];
+const results = { updated: [], failed: [], unchanged: [], alreadyTagged: [], signed: [], notWritable: [], missing: [], noFileList: [] };
 
 for (const infoFile of infoFiles) {
   const info = JSON.parse(await fs.readFile(infoFile, "utf8"));
   if (!info.files) {
     console.warn(`No file list in ${infoFile}: re-run leonardo-download.mjs on this folder first.`);
+    results.noFileList.push({ file: infoFile });
     continue;
   }
   for (const entry of info.files) {
     const file = path.join(path.dirname(infoFile), entry.file);
-    if (!WRITABLE.has(path.extname(file).toLowerCase())) { skipped++; continue; }
-    try { await fs.access(file); } catch { console.warn(`Missing: ${file}`); continue; }
+    if (!WRITABLE.has(path.extname(file).toLowerCase())) { results.notWritable.push({ file }); continue; }
+    try { await fs.access(file); } catch { console.warn(`Missing: ${file}`); results.missing.push({ file }); continue; }
     candidates.push({ file, info, entry });
   }
 }
 
 const { signed, tagged } = await scanFiles(candidates.map((c) => c.file), tmpDir);
 for (const { file, info, entry } of candidates) {
-  if (!INCLUDE_SIGNED && signed.has(path.resolve(file))) { signedSkipped++; continue; }
-  if (!FORCE && tagged.has(path.resolve(file))) { taggedSkipped++; continue; }
-  lines.push(...argsFor(file, info, entry));
-  queued++;
+  if (!INCLUDE_SIGNED && signed.has(path.resolve(file))) { results.signed.push({ file }); continue; }
+  if (!FORCE && tagged.has(path.resolve(file))) { results.alreadyTagged.push({ file }); continue; }
+  const done = marker(queue.length);
+  lines.push(...argsFor(file, info, entry), "-echo3", done, "-echo4", done, file, "-execute");
+  queue.push(file);
 }
-if (signedSkipped) console.log(`Skipping ${signedSkipped} file(s) with Content Credentials (C2PA).`);
-if (taggedSkipped) console.log(`Skipping ${taggedSkipped} file(s) already tagged (use --force to re-tag).`);
+const counts = () => `${results.alreadyTagged.length} already tagged, ${results.signed.length} skipped (C2PA)`;
+if (results.signed.length) console.log(`Skipping ${results.signed.length} file(s) with Content Credentials (C2PA).`);
+if (results.alreadyTagged.length) console.log(`Skipping ${results.alreadyTagged.length} file(s) already tagged (use --force to re-tag).`);
 
-if (queued === 0) {
+if (queue.length === 0) {
   await fs.rm(tmpDir, { recursive: true, force: true });
-  console.log(`Nothing new to tag. ${taggedSkipped} already tagged, ${signedSkipped} skipped (C2PA), ${skipped} not writable.`);
+  await writeLog(results);
+  console.log(`Nothing new to tag. ${counts()}, ${results.notWritable.length} not writable.`);
+  console.log(`Log: ${LOG_FILE}`);
   process.exit(0);
 }
 
 // One ExifTool process for everything: much faster than one per file.
 const argFile = path.join(tmpDir, "args.txt");
 await fs.writeFile(argFile, lines.join("\n") + "\n");
-console.log(`Embedding metadata in ${queued} file(s)...`);
+console.log(`Embedding metadata in ${queue.length} file(s)...`);
 const result = spawnSync(
   "exiftool",
   // -P keeps file dates, -m tolerates minor issues, -ec allows \n in values, UTF-8 for IPTC.
@@ -200,9 +255,19 @@ const result = spawnSync(
 );
 await fs.rm(tmpDir, { recursive: true, force: true });
 
-const updated = (result.stdout.match(/(\d+) image files? updated/g) ?? [])
-  .reduce((n, m) => n + Number(m.match(/\d+/)[0]), 0);
-const errors = (result.stderr || "").split("\n").filter((l) => /^Error/.test(l));
-for (const e of errors) console.error(e);
-console.log(`Done. Updated ${updated} file(s), ${errors.length} error(s), ${taggedSkipped} already tagged, ${signedSkipped} skipped (C2PA), ${skipped} skipped (not writable, e.g. MP3).`);
-process.exit(errors.length ? 1 : 0);
+const stdout = splitByFile(result.stdout);
+const stderr = splitByFile(result.stderr);
+queue.forEach((file, i) => {
+  // ExifTool ends its messages with " - <file>", which the log already shows.
+  const errors = (stderr[i] ?? []).filter((l) => /^Error/.test(l)).map((l) => l.replace(` - ${file}`, ""));
+  if (!stdout[i]) results.failed.push({ file, notes: ["ExifTool stopped before reaching this file"] });
+  else if (stdout[i].some((l) => /^1 image files? updated/.test(l))) results.updated.push({ file });
+  else if (errors.length) results.failed.push({ file, notes: errors });
+  else results.unchanged.push({ file });
+});
+
+for (const { file, notes } of results.failed) console.error(`${notes.join("; ")} - ${file}`);
+await writeLog(results);
+console.log(`Done. Updated ${results.updated.length} file(s), ${results.failed.length} error(s), ${counts()}, ${results.notWritable.length} skipped (not writable, e.g. MP3).`);
+console.log(`Log: ${LOG_FILE}`);
+process.exit(results.failed.length ? 1 : 0);
