@@ -7,7 +7,7 @@
 // Requires ExifTool (brew install exiftool). Re-running only touches files that haven't been
 // tagged yet (e.g. new downloads). Add --force to re-tag everything; values are replaced, not duplicated.
 // Writes JPG, PNG, WebP and MP4. MP3s are skipped (ExifTool can't write audio tags).
-// Each run writes leonardo-embed-log_<date>_<time>.txt in the folder, listing what happened to each file.
+// Each run writes ~leonardo-embed-log_<date>_<time>.txt in the folder, listing what happened to each file.
 //
 // Files with signed Content Credentials (C2PA) are skipped, because changing them would make
 // the credentials show as tampered. Add --include-signed to embed into those too.
@@ -167,7 +167,8 @@ async function scanFiles(files, tmpDir) {
 const started = new Date();
 const stamp = [started.getFullYear(), started.getMonth() + 1, started.getDate()].map((n) => String(n).padStart(2, "0")).join("-")
   + "_" + [started.getHours(), started.getMinutes(), started.getSeconds()].map((n) => String(n).padStart(2, "0")).join("-");
-let logFile = path.join(folder, `leonardo-embed-log_${stamp}.txt`);
+// The ~ puts the logs at the top of the folder in Finder.
+let logFile = path.join(folder, `~leonardo-embed-log_${stamp}.txt`);
 async function writeLog(r) {
   const groups = [
     ["Tagged", r.updated],
@@ -202,7 +203,7 @@ async function writeLog(r) {
       return;
     } catch (err) {
       if (err.code !== "EEXIST") return console.warn(`Couldn't write the log file: ${err.message}`);
-      logFile = path.join(folder, `leonardo-embed-log_${stamp}_${n}.txt`);
+      logFile = path.join(folder, `~leonardo-embed-log_${stamp}_${n}.txt`);
     }
   }
 }

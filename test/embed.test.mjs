@@ -58,7 +58,7 @@ test("re-running only tags new files and leaves tagged ones untouched", { skip }
 });
 
 test("writes a timestamped log for each run with the files tagged and the errors", { skip }, () => {
-  const logs = (dir) => fs.readdirSync(dir).filter((f) => f.startsWith("leonardo-embed-log_")).sort();
+  const logs = (dir) => fs.readdirSync(dir).filter((f) => f.startsWith("~leonardo-embed-log_")).sort();
   const out = tempDir();
   run(DOWNLOAD, ["2026-09-01", "2026-09-30", out], { scenario });
   fs.writeFileSync(path.join(out, "flux_a_pool-1.png"), "not really an image");
@@ -68,7 +68,7 @@ test("writes a timestamped log for each run with the files tagged and the errors
   assert.match(result.stdout, /Updated 2 file\(s\), 1 error\(s\)/);
 
   assert.equal(logs(out).length, 1);
-  assert.match(logs(out)[0], /^leonardo-embed-log_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/);
+  assert.match(logs(out)[0], /^~leonardo-embed-log_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/);
   const log = fs.readFileSync(path.join(out, logs(out)[0]), "utf8");
   assert.match(log, /^Options {2}none$/m);
   assert.match(log, /^ {2}Tagged {10} {5}2$/m);

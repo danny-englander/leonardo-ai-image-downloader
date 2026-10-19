@@ -64,7 +64,7 @@ export function run(script, args, { scenario, key = "test-api-key" } = {}) {
 export function listFiles(dir) {
   return fs.readdirSync(dir, { recursive: true })
     .filter((f) => fs.statSync(path.join(dir, f)).isFile()
-      && !f.endsWith(".leonardo-downloaded.json") && !f.startsWith("leonardo-embed-log_"))
+      && !f.endsWith(".leonardo-downloaded.json") && !f.startsWith("~leonardo-embed-log_"))
     .sort();
 }
 
