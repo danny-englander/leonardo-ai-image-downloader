@@ -159,10 +159,9 @@ MP3s are skipped, as ExifTool can't write audio tags.
 
 ### Log file
 
-Each run is added to the end of `leonardo-embed-log.txt` in the folder: when it ran, the options used, a summary of counts, then the files that were tagged, failed (with ExifTool's error), skipped for Content Credentials, not writable or missing. Already-tagged files are only counted.
+Each run writes its own log in the folder, named with when it ran, e.g. `leonardo-embed-log_2026-10-18_14-15-02.txt`. It has the options used, a summary of counts, then the files that were tagged, failed (with ExifTool's error), skipped for Content Credentials, not writable or missing. Already-tagged files are only counted. The script prints the log's path when it finishes.
 
 ```
-========================================================================
 Run      Sunday, October 18, 2026 at 2:15 PM
 Folder   /Volumes/MyDrive/Leonardo/2026-10
 Options  none

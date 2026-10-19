@@ -7,7 +7,7 @@
 // Requires ExifTool (brew install exiftool). Re-running only touches files that haven't been
 // tagged yet (e.g. new downloads). Add --force to re-tag everything; values are replaced, not duplicated.
 // Writes JPG, PNG, WebP and MP4. MP3s are skipped (ExifTool can't write audio tags).
-// Each run is added to leonardo-embed-log.txt in the folder, listing what happened to each file.
+// Each run writes leonardo-embed-log_<date>_<time>.txt in the folder, listing what happened to each file.
 //
 // Files with signed Content Credentials (C2PA) are skipped, because changing them would make
 // the credentials show as tampered. Add --include-signed to embed into those too.
@@ -162,9 +162,12 @@ async function scanFiles(files, tmpDir) {
   return { signed, tagged };
 }
 
-// Each run is added to the end of a log in the folder: when it ran, a summary, and every file
+// Each run writes its own log in the folder, named with when it ran: a summary, and every file
 // grouped by what happened to it. Already-tagged files are only counted, as re-runs have many.
-const LOG_FILE = path.join(folder, "leonardo-embed-log.txt");
+const started = new Date();
+const stamp = [started.getFullYear(), started.getMonth() + 1, started.getDate()].map((n) => String(n).padStart(2, "0")).join("-")
+  + "_" + [started.getHours(), started.getMinutes(), started.getSeconds()].map((n) => String(n).padStart(2, "0")).join("-");
+let logFile = path.join(folder, `leonardo-embed-log_${stamp}.txt`);
 async function writeLog(r) {
   const groups = [
     ["Tagged", r.updated],
@@ -178,8 +181,7 @@ async function writeLog(r) {
   ];
   const options = [FORCE && "--force", INCLUDE_SIGNED && "--include-signed"].filter(Boolean).join(" ");
   const out = [
-    "=".repeat(72),
-    `Run      ${new Date().toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" })}`,
+    `Run      ${started.toLocaleString("en-US", { dateStyle: "full", timeStyle: "short" })}`,
     `Folder   ${path.resolve(folder)}`,
     `Options  ${options || "none"}`,
     "",
@@ -193,10 +195,15 @@ async function writeLog(r) {
       out.push(`  ${path.relative(folder, file)}`, ...notes.map((n) => `      ${n}`));
     }
   }
-  try {
-    await fs.appendFile(LOG_FILE, out.join("\n") + "\n\n");
-  } catch (err) {
-    console.warn(`Couldn't write the log file: ${err.message}`);
+  // Two runs in the same second: number the later one _2, _3, ...
+  for (let n = 2; ; n++) {
+    try {
+      await fs.writeFile(logFile, out.join("\n") + "\n", { flag: "wx" });
+      return;
+    } catch (err) {
+      if (err.code !== "EEXIST") return console.warn(`Couldn't write the log file: ${err.message}`);
+      logFile = path.join(folder, `leonardo-embed-log_${stamp}_${n}.txt`);
+    }
   }
 }
 
@@ -238,7 +245,7 @@ if (queue.length === 0) {
   await fs.rm(tmpDir, { recursive: true, force: true });
   await writeLog(results);
   console.log(`Nothing new to tag. ${counts()}, ${results.notWritable.length} not writable.`);
-  console.log(`Log: ${LOG_FILE}`);
+  console.log(`Log: ${logFile}`);
   process.exit(0);
 }
 
@@ -269,5 +276,5 @@ queue.forEach((file, i) => {
 for (const { file, notes } of results.failed) console.error(`${notes.join("; ")} - ${file}`);
 await writeLog(results);
 console.log(`Done. Updated ${results.updated.length} file(s), ${results.failed.length} error(s), ${counts()}, ${results.notWritable.length} skipped (not writable, e.g. MP3).`);
-console.log(`Log: ${LOG_FILE}`);
+console.log(`Log: ${logFile}`);
 process.exit(results.failed.length ? 1 : 0);

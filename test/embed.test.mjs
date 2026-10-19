@@ -57,7 +57,8 @@ test("re-running only tags new files and leaves tagged ones untouched", { skip }
   assert.deepEqual(snapshot(out), before);
 });
 
-test("logs each run with the files tagged and the errors, adding to the log on re-runs", { skip }, () => {
+test("writes a timestamped log for each run with the files tagged and the errors", { skip }, () => {
+  const logs = (dir) => fs.readdirSync(dir).filter((f) => f.startsWith("leonardo-embed-log_")).sort();
   const out = tempDir();
   run(DOWNLOAD, ["2026-09-01", "2026-09-30", out], { scenario });
   fs.writeFileSync(path.join(out, "flux_a_pool-1.png"), "not really an image");
@@ -66,15 +67,18 @@ test("logs each run with the files tagged and the errors, adding to the log on r
   assert.equal(result.status, 1);
   assert.match(result.stdout, /Updated 2 file\(s\), 1 error\(s\)/);
 
-  const log = fs.readFileSync(path.join(out, "leonardo-embed-log.txt"), "utf8");
+  assert.equal(logs(out).length, 1);
+  assert.match(logs(out)[0], /^leonardo-embed-log_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/);
+  const log = fs.readFileSync(path.join(out, logs(out)[0]), "utf8");
   assert.match(log, /^Options {2}none$/m);
   assert.match(log, /^ {2}Tagged {10} {5}2$/m);
   assert.match(log, /^Tagged \(2\)\n {2}flux_a_pool-0\/flux_a_pool-0\.jpg\n {2}flux_a_pool-0\/flux_a_pool-0_aurora-upscaler-creative\.jpg$/m);
   assert.match(log, /^Errors \(1\)\n {2}flux_a_pool-1\.png\n {6}Error: .+$/m);
   assert.doesNotMatch(log, /Error: .+ - \//, "file path not repeated in the error");
 
+  // A second run gets its own log, numbered if it lands in the same second.
   run(EMBED, [out, "--force"]);
-  const runs = fs.readFileSync(path.join(out, "leonardo-embed-log.txt"), "utf8").split("=".repeat(72)).slice(1);
-  assert.equal(runs.length, 2);
-  assert.match(runs[1], /^Options {2}--force$/m);
+  assert.equal(logs(out).length, 2);
+  const second = logs(out).map((f) => fs.readFileSync(path.join(out, f), "utf8")).find((l) => /--force/.test(l));
+  assert.match(second, /^Options {2}--force$/m);
 });
