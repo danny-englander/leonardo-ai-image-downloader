@@ -24,10 +24,10 @@
     .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 2rem; }
     [hidden] { display: none !important; }
     .status { display: inline-flex; align-items: center; gap: 0.6rem; }
+    /* Script output and the log: the kit's <pre> (Source Code Pro, scrolls sideways) on a dark block. */
     .out {
-      margin: 0; padding: 1.25rem; min-height: 12rem; max-height: 32rem; overflow: auto;
-      background: var(--bar); color: var(--bar-ink);
-      font: inherit; font-size: 0.875rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+      min-height: 12rem; max-height: 32rem; overflow: auto;
+      border-color: var(--bar); background: var(--bar); color: var(--bar-ink);
     }
     .out .stderr { color: var(--accent-bright); }
     .out .info { font-weight: 700; }
@@ -145,7 +145,7 @@
         <button type="button" class="chip" id="view-log">View log</button>
       </div>
       <div id="log-wrap" hidden style="margin-top:1.5rem">
-        <p class="small muted" id="log-name"></p>
+        <p class="small muted" style="overflow-wrap:anywhere"><code id="log-name"></code></p>
         <pre class="out" id="log" tabindex="0" aria-label="Embed log"></pre>
       </div>
     </section>

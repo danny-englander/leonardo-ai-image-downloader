@@ -29,6 +29,7 @@ export const EMBED = path.join(ROOT, "leonardo-embed-metadata.mjs");
 const STATIC = {
   "/kit/theme.css": ["kit/theme.css", "text/css; charset=utf-8"],
   "/fonts/OverusedGrotesk-VF.woff2": ["fonts/OverusedGrotesk-VF.woff2", "font/woff2"],
+  "/fonts/SourceCodePro-VF.woff2": ["fonts/SourceCodePro-VF.woff2", "font/woff2"],
 };
 const MAX_RECENT = 8;
 const MAX_LINES = 5000; // output kept for a page that connects mid-job
