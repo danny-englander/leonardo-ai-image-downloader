@@ -21,7 +21,9 @@
     .chip-group { margin-top: 0.75rem; }
     .folder-row { display: flex; gap: 0.75rem; align-items: end; }
     .folder-row > div { flex: 1; min-width: 0; }
-    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 2rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: stretch; margin-top: 2rem; }
+    /* Stop sits beside the filled button as its outlined partner: same height and lettering. */
+    #stop { align-items: center; padding: 0 1.8rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
     [hidden] { display: none !important; }
     .status { display: inline-flex; align-items: center; gap: 0.6rem; }
     /* Script output and the log: the kit's <pre> (Source Code Pro, scrolls sideways) on a dark block. */
@@ -123,7 +125,7 @@
 
       <div class="actions">
         <button class="btn" type="submit" id="run">Run</button>
-        <button class="chip" type="button" id="stop" disabled>Stop</button>
+        <button class="chip" type="button" id="stop" hidden>Stop</button>
       </div>
     </form>
 
@@ -157,7 +159,7 @@
     var TOKEN = document.querySelector('meta[name="token"]').content;
     var $ = function (id) { return document.getElementById(id); };
     var form = $('form');
-    var running = false;
+    var running = false, stopping = false;
     var lastFolder = '';
 
     // ---------- Theme toggle ----------
@@ -286,7 +288,10 @@
     function setRunning(on, label) {
       running = on;
       $('run').disabled = on;
-      $('stop').disabled = !on;
+      // Stop only shows while a job runs. If it had focus as it hides, hand focus back to Run.
+      if (!on && document.activeElement === $('stop')) $('run').focus();
+      $('stop').hidden = !on;
+      if (!on) stopping = false;
       $('status').innerHTML = '';
       if (on) {
         var s = document.createElement('span');
@@ -375,7 +380,10 @@
     };
 
     $('stop').onclick = function () {
-      api('POST', '/api/stop', {}).catch(function (e) { toast(e.message); });
+      // Ignore repeat clicks until the job ends. (Not disabled, which would drop keyboard focus.)
+      if (stopping) return;
+      stopping = true;
+      api('POST', '/api/stop', {}).catch(function (e) { stopping = false; toast(e.message); });
     };
 
     $('open').onclick = function () {
