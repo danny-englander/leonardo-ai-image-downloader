@@ -56,7 +56,7 @@
 
     <form id="form" class="section" novalidate>
       <div class="section-head">
-        <h2 class="h2">Run</h2>
+        <h2 class="h2">Settings</h2>
       </div>
 
       <fieldset class="choice-group choice-group--row">
@@ -124,7 +124,7 @@
       <p class="error-text small" id="form-error" role="alert" hidden></p>
 
       <div class="actions">
-        <button class="btn" type="submit" id="run">Run</button>
+        <button class="btn" type="submit" id="run">Start</button>
         <button class="chip" type="button" id="stop" hidden>Stop</button>
       </div>
     </form>
@@ -229,7 +229,6 @@
     function syncMode() {
       var dl = mode() === 'download';
       document.querySelectorAll('[data-download]').forEach(function (el) { el.hidden = !dl; });
-      $('run').textContent = dl ? 'Download' : 'Embed';
     }
     form.querySelectorAll('[name=mode]').forEach(function (r) { r.onchange = function () { syncMode(); save(); }; });
 

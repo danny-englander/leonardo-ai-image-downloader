@@ -99,7 +99,7 @@ To use both scripts from a page in your browser instead of the command line:
 npm run ui
 ```
 
-This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Run. The scripts' output streams in live; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded.
+This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Start. The scripts' output streams in live; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded.
 
 - It runs the same two scripts, so everything above still applies, and the command line keeps working.
 - Your API key is read from `.env` on the server and is never sent to the page. Edits to `.env` apply to the next run.
