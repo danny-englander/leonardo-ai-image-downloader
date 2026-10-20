@@ -91,6 +91,24 @@ Re-running either script only handles what's new, so you can run a month again a
 
 Each output folder has a hidden `.leonardo-downloaded.json` that records what's been downloaded. Keep it: without it, the next run downloads everything again.
 
+### Web page
+
+To use both scripts from a page in your browser instead of the command line:
+
+```bash
+npm run ui
+```
+
+This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Run. The scripts' output streams in live; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded.
+
+- It runs the same two scripts, so everything above still applies, and the command line keeps working.
+- Your API key is read from `.env` on the server and is never sent to the page. Edits to `.env` apply to the next run.
+- The server only listens on 127.0.0.1, and only accepts requests from its own page (each launch has its own token). Stop it with Ctrl+C.
+- It uses port 4580, or any free port if that's taken; `node ui/server.mjs --port 5000 --no-open` changes both.
+- Recent folders are kept in `.leonardo-ui.json` here, which git ignores.
+
+The page uses the Swiss Minimal kit (`ui/kit/theme.css`) and the Overused Grotesk font (`ui/fonts/`, SIL OFL 1.1).
+
 ## What you get
 
 ```
@@ -198,7 +216,7 @@ node leonardo-embed-metadata.mjs ./leonardo-october --include-signed
 
 ## Tests
 
-The tests run both scripts against a fake Leonardo API, so they need no API key or network access. The embed tests need ExifTool and are skipped without it.
+The tests run both scripts and the web page's server against a fake Leonardo API, so they need no API key or network access. The embed tests need ExifTool and are skipped without it.
 
 ```bash
 npm test

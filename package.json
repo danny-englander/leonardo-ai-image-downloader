@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "ui": "node ui/server.mjs",
     "test": "node --test test/*.test.mjs",
     "release": "npm version",
     "preversion": "test \"$(git branch --show-current)\" = main && npm test",

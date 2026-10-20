@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 const root = path.join(import.meta.dirname, "..");
 export const DOWNLOAD = path.join(root, "leonardo-download.mjs");
 export const EMBED = path.join(root, "leonardo-embed-metadata.mjs");
-const MOCK = path.join(import.meta.dirname, "mock-api.mjs");
+export const MOCK = path.join(import.meta.dirname, "mock-api.mjs");
 const CDN = "https://cdn.leonardo.ai/users/user-1/generations";
 
 export const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "leonardo-test-"));

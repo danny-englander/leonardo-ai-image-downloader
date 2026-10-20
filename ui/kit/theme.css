@@ -1,0 +1,738 @@
+/* Swiss Minimal theme kit: plain CSS, no framework needed.
+   Swiss / Bauhaus: type-led, flat color, thick rules, almost no decoration.
+   Read DESIGN.md for the rules that sit on top of these tokens.
+
+   Use it:  <link rel="stylesheet" href="theme.css">
+   With Tailwind v4, import tailwind.css instead: it loads this file into the components layer
+   and maps the tokens to utilities.
+   Dark mode follows the system. Force one with <html data-theme="light|dark">.
+   The font lives in ../fonts (SIL OFL 1.1, keep LICENSE.txt beside it).
+
+   The design system's tokens.json is the source of truth for every token value.
+   If the two drift, tokens.json wins. */
+
+@font-face {
+  font-family: "Overused Grotesk";
+  src: url("../fonts/OverusedGrotesk-VF.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Tokens ---------- */
+:root {
+  --paper: #f3f0e9;        /* page background, warm cream */
+  --ink: #0e0e0e;          /* text, rules, hover fill */
+  --muted: #6a665d;        /* secondary text */
+  --rule: #cfcabd;         /* thin row dividers */
+  --accent: #e5301b;       /* brand red: BIG shapes only (hero shapes, primary play/action icon, tiles) */
+  --accent-ink: #ffffff;   /* text on a red fill */
+  --accent-text: #cc2812;  /* red for small text on cream (4.7:1) */
+  --accent-bright: #ff5b3c;/* red for small text on the dark panel (6.3:1) */
+  --bar: #0e0e0e;          /* dark surfaces: player bar, slide-down panel, toast */
+  --bar-ink: #f3f0e9;      /* text on dark surfaces */
+  --row-hover-bg: var(--ink);   /* list row fill on hover */
+  --row-active-bg: var(--ink);  /* list row fill when active */
+  --row-fg: var(--paper);       /* text on a filled row */
+  --row-edge: var(--ink);       /* 6px left edge of the active row (invisible in light) */
+
+  --font-sans: "Overused Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --page-max: 88rem;       /* content width */
+  --gutter: 1rem;          /* page side padding; 2rem from 640px up */
+  --bar-h: 5rem;           /* fixed bottom bar height, if you have one */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+@media (min-width: 640px) {
+  :root { --gutter: 2rem; }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0c0c0c;
+    --ink: #f3f0e9;
+    --muted: #b9b5ab;
+    --rule: #2b2a27;
+    --accent: #ff4b2b;
+    --accent-ink: #0c0c0c;
+    --accent-text: #ff4b2b;
+    --accent-bright: #ff4b2b;
+    --bar: #1b1b1a;
+    --bar-ink: #f3f0e9;
+    --row-hover-bg: #151514;
+    --row-active-bg: var(--bar);
+    --row-fg: var(--ink);
+    --row-edge: var(--accent);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0c0c0c;
+  --ink: #f3f0e9;
+  --muted: #b9b5ab;
+  --rule: #2b2a27;
+  --accent: #ff4b2b;
+  --accent-ink: #0c0c0c;
+  --accent-text: #ff4b2b;
+  --accent-bright: #ff4b2b;
+  --bar: #1b1b1a;
+  --bar-ink: #f3f0e9;
+  --row-hover-bg: #151514;
+  --row-active-bg: var(--bar);
+  --row-fg: var(--ink);
+  --row-edge: var(--accent);
+  color-scheme: dark;
+}
+
+/* ---------- Accent: red (the default) or teal ---------- */
+/* Each site picks one accent with <html data-accent="teal">; no attribute means red. Only the
+   four accent tokens change; paper, ink and the dark bars stay the same. Each value passes the
+   same contrast checks as the red it replaces (see tokens.json). */
+:root[data-accent="teal"] {
+  --accent: #0f8f8c;       /* large shapes and the focus ring (3.5:1 on paper) */
+  --accent-ink: #ffffff;   /* text on a teal fill (6.3:1 on accent-text) */
+  --accent-text: #0b6b69;  /* small teal text on cream (5.6:1) */
+  --accent-bright: #3fc9c4;/* small teal text on dark surfaces (9.5:1) */
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="teal"]:not([data-theme="light"]) {
+    --accent: #3fc9c4;
+    --accent-ink: #0c0c0c;
+    --accent-text: #3fc9c4;
+    --accent-bright: #3fc9c4;
+  }
+}
+:root[data-accent="teal"][data-theme="dark"] {
+  --accent: #3fc9c4;
+  --accent-ink: #0c0c0c;
+  --accent-text: #3fc9c4;
+  --accent-bright: #3fc9c4;
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-feature-settings: "kern", "liga";
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--gutter); }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Every clickable thing gets the hand cursor. */
+button:not(:disabled), [role="tab"], summary, input[type="range"], label[for] { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* ---------- Type ---------- */
+/* Only two weights are used: 500 (medium) and 700 (bold). Body copy is 400. */
+.display {                       /* hero title */
+  margin: 0;
+  font-size: clamp(4rem, 13vw, 10.5rem);
+  font-weight: 700;
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+}
+.h2 {                            /* section title */
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+@media (min-width: 768px) { .h2 { font-size: 3rem; } }
+.lead { font-size: 1.125rem; line-height: 1.375; }
+@media (min-width: 768px) { .lead { font-size: 1.25rem; } }
+.title {                         /* a list item's name */
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;        /* slightly open: easier to read */
+}
+@media (min-width: 768px) { .title { font-size: 1.5rem; } }
+.label {                         /* small uppercase labels: 1-2 words only */
+  font-size: 0.875rem;           /* 14px is the floor for any text */
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.small { font-size: 0.875rem; line-height: 1.375; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; } /* read aloud, not shown */
+.prose-sentence { text-transform: none; letter-spacing: 0.01em; font-size: 1rem; } /* long labels */
+
+/* ---------- Rules and rows ---------- */
+.rule-thick { border-top: 2px solid var(--ink); }
+.rule-thin { border-bottom: 1px solid var(--rule); }
+.row {                           /* list row: fills on hover or when active (black on cream; raised dark with a red edge in dark mode) */
+  border-bottom: 1px solid var(--rule);
+  transition: background-color 150ms, color 150ms;
+}
+.row:hover { background: var(--row-hover-bg); color: var(--row-fg); }
+.row[data-active="true"] { background: var(--row-active-bg); color: var(--row-fg); box-shadow: inset 6px 0 0 var(--row-edge); }
+.row:hover .muted, .row[data-active="true"] .muted { color: var(--row-fg); }
+a.link { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+a.link:hover { color: var(--accent-text); }
+
+/* ---------- Top bar and buttons ---------- */
+.topbar {
+  --tb-bg: var(--paper);
+  --tb-fg: var(--ink);
+  position: sticky; top: 0; z-index: 50;
+  background: var(--tb-bg);
+  color: var(--tb-fg);
+  transition: background-color 400ms var(--ease-out), color 400ms var(--ease-out);
+}
+html[data-menu="open"] .topbar,
+html[data-drawer-open] .topbar { --tb-bg: var(--bar); --tb-fg: var(--bar-ink); }
+/* The site name at the left of the top bar, as a link home: plain text that underlines on hover,
+   in the bar's own color so it reads on paper and on the dark bar alike. */
+.topbar-home { color: inherit; text-decoration: none; }
+.topbar-home:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.topbar-btn {                    /* outlined, inverts on hover */
+  position: relative;            /* anchors its hover label and "new" dot */
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition: background-color 150ms, color 150ms;
+}
+.topbar-btn:hover { background: var(--tb-fg); color: var(--tb-bg); }
+.topbar-btn--text {            /* text version of the outlined button: "Dark", "Menu" */
+  display: inline-flex; align-items: center; height: 2rem; padding: 0 0.75rem;
+  font-size: 0.875rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase;
+}
+/* Every label shares one cell, so a button that swaps "Dark" and "Light" is always as wide as the longer one. */
+.label-stack { display: inline-grid; }
+.label-stack > * { grid-area: 1 / 1; text-align: center; }
+.label-stack > [aria-hidden="true"] { visibility: hidden; }
+.burger { position: relative; width: 2rem; height: 2rem; }
+.burger i {                      /* three flat bars that become an X */
+  position: absolute; left: 50%; top: 50%;
+  width: 14px; height: 2px; margin: -1px 0 0 -7px;
+  background: currentColor;
+  transition: transform 400ms var(--ease-out), opacity 200ms;
+}
+.burger i:nth-child(1) { transform: translateY(-5px); }
+.burger i:nth-child(3) { transform: translateY(5px); }
+.burger[aria-expanded="true"] i:nth-child(1) { transform: rotate(45deg); }
+.burger[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
+.burger[aria-expanded="true"] i:nth-child(3) { transform: rotate(-45deg); }
+
+/* Hover labels for top-bar buttons, from data-tip="...". Shown after 350ms on devices with a
+   real hover (so they never stick after a tap on a phone), and at once on keyboard focus.
+   Colors are the bar's, reversed, so they read on the paper bar and on the dark one.
+   Centered under the button; the last button's label is right-aligned so it stays on screen. */
+.topbar-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; top: calc(100% + 0.5rem); left: 50%; z-index: 1;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.6rem;
+  background: var(--tb-fg); color: var(--tb-bg);
+  font-size: 0.875rem; font-weight: 500; line-height: 1.2;
+  letter-spacing: normal; text-transform: none; white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity 150ms;
+}
+.topbar-btn[data-tip]:last-of-type::after { left: auto; right: 0; transform: none; }
+@media (hover: hover) {
+  .topbar-btn[data-tip]:hover::after { opacity: 1; transition-delay: 350ms; }
+}
+.topbar-btn[data-tip]:focus-visible::after { opacity: 1; }
+
+/* "New" dot: a small red dot on a button's top-right corner, ringed in the bar's color so it
+   stands clear of the border, and a matching one after a tab's label. Both sit out of the text
+   flow, so they never wrap onto a line of their own on a phone. Round, like the spinner. */
+.new-dot {
+  display: inline-block; width: 0.5rem; height: 0.5rem;
+  border-radius: 9999px; background: var(--accent);
+}
+.new-dot[hidden] { display: none; }
+.new-dot--button {
+  position: absolute; top: -0.3rem; right: -0.3rem;
+  width: 0.75rem; height: 0.75rem;
+  border: 2px solid var(--tb-bg);
+}
+.new-dot--tab { position: absolute; top: 0; right: -0.7rem; }
+
+.btn {                           /* the one filled button */
+  padding: 0.9rem 1.8rem;
+  border: 0;
+  background: var(--accent-text);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.btn:hover { filter: brightness(1.12); }
+.btn:disabled { opacity: 0.6; cursor: progress; }
+
+/* Filter buttons: outlined, sentence case (labels can run to several words), filled when chosen.
+   Put them in <div role="group" aria-label="..."> and mark the chosen one aria-pressed="true". */
+.chip {
+  display: inline-flex; align-items: baseline; gap: 0.5rem;
+  min-height: 2.75rem; padding: 0.6rem 1rem;
+  border: 1px solid var(--ink); background: transparent; color: var(--ink);
+  font: inherit; font-size: 1rem; font-weight: 500; line-height: 1.2;
+  transition: background-color 150ms, color 150ms;
+}
+.chip:hover, .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.chip-count { font-size: 0.875rem; font-variant-numeric: tabular-nums; opacity: 0.75; }  /* how many items it shows */
+.chip-group { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* An accordion on the page itself (not in the panel): small red heading, a muted line under it
+   saying what is chosen, and the same plus/minus. Use it to fold a row of filter buttons. */
+.page-acc { max-width: 36rem; }
+.page-acc > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
+  list-style: none;
+}
+.page-acc > summary::-webkit-details-marker { display: none; }
+.page-acc-title { display: block; font-size: 1.125rem; font-weight: 700; color: var(--accent-text); }
+.page-acc-status { display: block; font-size: 0.875rem; color: var(--muted); }  /* e.g. "All items" */
+.page-acc[open] > summary .acc-icon i:nth-child(2) { display: none; }
+.page-acc-body { margin-top: 1rem; }
+
+/* One line that scrolls when it is too long to fit (see "Scrolling titles" in DESIGN.md).
+   At rest it ends in an ellipsis; while moving, the ends fade instead. */
+.marquee { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.marquee[data-scrolling] { text-overflow: clip; mask-image: linear-gradient(to right, transparent, #000 10px, #000 calc(100% - 16px), transparent); }
+.marquee[data-scrolling] > span { display: inline-block; }
+
+/* ---------- Hero: the page's name, a lead line and an optional image ---------- */
+/* .hero--split: a square or portrait image beside the text, 50/50 from 768px.
+   .hero--wide: a landscape image under the text, the full width of the page.
+   Phones always stack: text first, then the image. */
+.hero { display: grid; gap: 2.5rem; padding: 3rem 0 4rem; }
+.hero-lead { max-width: 28rem; margin: 2rem 0 0; }
+@media (min-width: 768px) {
+  .hero { gap: 3rem; padding: 5rem 0 6rem; }
+  .hero--split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .hero--split .display { font-size: clamp(3.5rem, 8vw, 8rem); }  /* half the width, so a smaller hero title */
+}
+
+/* ---------- Page title: a title banner in place of a hero ---------- */
+/* One h1 across the width of .page, for pages that need a name but not a hero. Smaller than
+   `display`, still the biggest thing on the page. .page-title--bar sets it on a dark block with
+   an 8px accent rule along its bottom: a large shape, so plain `accent`. */
+.page-title { padding: 3rem 0 2.5rem; }
+.page-title-text {
+  margin: 0;
+  font-size: clamp(3rem, 9vw, 7.5rem);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;     /* a long word wraps instead of pushing the page sideways */
+}
+.page-title--bar {
+  margin: 2rem 0 3rem;
+  padding: 2.5rem var(--gutter) 2rem;
+  border-bottom: 8px solid var(--accent);
+  background: var(--bar); color: var(--bar-ink);
+}
+@media (min-width: 768px) {
+  .page-title { padding: 5rem 0 3.5rem; }
+  .page-title--bar { margin: 3rem 0 4rem; padding: 4rem 2.5rem 3rem; }
+}
+
+/* ---------- Images (see "Images" in DESIGN.md) ---------- */
+/* A plain rectangle: no radius, border or shadow. Fills with `rule` until it loads.
+   Give the <img> width and height, or a ratio class to crop it to a fixed shape. */
+.media { display: block; width: 100%; height: auto; object-fit: cover; background: var(--rule); }
+.media--1x1 { aspect-ratio: 1; }
+.media--4x3 { aspect-ratio: 4 / 3; }
+.media--3x2 { aspect-ratio: 3 / 2; }
+.media--16x9 { aspect-ratio: 16 / 9; }
+.figure { margin: 0; }
+.figure > figcaption { margin-top: 0.75rem; font-size: 0.875rem; line-height: 1.375; color: var(--muted); }
+
+/* ---------- Slide-down panel (dark surface) ---------- */
+.panel {
+  position: fixed; inset: 0 0 var(--bar-h) 0; z-index: 30;
+  background: var(--bar); color: var(--bar-ink);
+  transform: translateY(-100%);
+  visibility: hidden;
+  overscroll-behavior: contain;
+  transition: transform 550ms var(--ease-out), visibility 0s linear 550ms;
+}
+.panel[data-open="true"] {
+  transform: translateY(0);
+  visibility: visible;
+  transition: transform 550ms var(--ease-out), visibility 0s;
+}
+
+html[data-menu="open"],
+html[data-drawer-open] { overflow: hidden; }  /* stop the page scrolling behind a panel */
+.panel-inner {                   /* the scrolling content area inside .panel */
+  max-width: var(--page-max); height: 100%; margin: 0 auto;
+  overflow-y: auto; padding: 6rem var(--gutter) 3rem;
+}
+@media (min-width: 768px) { .panel-inner { padding-top: 8rem; } }
+
+/* Numbered tabs across the top of the panel: "01 About  02 Contact". Small uppercase labels
+   at 70% of the text color; the chosen one is full strength with a 2px accent-bright underline. */
+.panel-tabs { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; }
+@media (min-width: 640px) { .panel-tabs { column-gap: 2.5rem; } }
+.panel-tab {
+  position: relative;            /* anchors the "new" dot */
+  padding: 0 0 0.5rem;
+  border: 0; border-bottom: 2px solid transparent;
+  background: transparent;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  font: inherit; font-size: 0.875rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase;
+  transition: color 150ms, border-color 150ms;
+}
+.panel-tab:hover, .panel-tab[aria-selected="true"] { color: var(--bar-ink); }
+.panel-tab[aria-selected="true"] { border-bottom-color: var(--accent-bright); }
+.panel-tab-num { font-variant-numeric: tabular-nums; }
+.panel-tabpanel { margin-top: 2.5rem; }
+@media (min-width: 768px) { .panel-tabpanel { margin-top: 3.5rem; } }
+.panel-tabpanel:not([hidden]) { animation: acc-in 450ms var(--ease-out); }
+
+/* ---------- Drawer: a non-modal slide-down panel (dark surface) ---------- */
+/* Like the panel, it reaches down to the bottom bar (bar-h), so the two read as one system.
+   The page stays usable (not inert) but does not scroll while it is open; only the drawer's
+   list does, while its heading and the note under the list stay put. Behavior: kit/drawer.js. */
+.drawer {
+  position: fixed; inset: 0 0 var(--bar-h) 0; z-index: 30;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  background: var(--bar); color: var(--bar-ink);
+  transform: translateY(-100%);
+  visibility: hidden;
+  transition: transform 450ms var(--ease-out), visibility 0s linear 450ms;
+}
+.drawer[data-open="true"] {
+  transform: translateY(0);
+  visibility: visible;
+  transition: transform 450ms var(--ease-out), visibility 0s;
+}
+.drawer-inner {
+  display: flex; flex-direction: column; min-height: 0;
+  width: 100%; max-width: var(--page-max); margin: 0 auto;
+  padding: 5rem var(--gutter) 2rem;
+}
+.drawer-heading { color: var(--accent-bright); font-weight: 700; }
+.drawer-heading:focus { outline: none; }  /* focused by script on open, not by the user */
+.drawer-list-wrap { position: relative; display: flex; flex-direction: column; min-height: 0; margin-top: 1rem; }
+/* Icon rows reach 0.5rem past each side (.icon-row, .icon-btn--remove), which would make the
+   list wider than its scroll area and let it scroll sideways on a phone. So the list reaches
+   0.5rem out on both sides, pads back in, and never scrolls sideways. Any scroll container
+   holding icon rows needs the same. */
+.drawer-list {
+  min-height: 0; margin: 0 -0.5rem; padding: 0 0.5rem; list-style: none;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+}
+.drawer-item {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid color-mix(in srgb, var(--bar-ink) 25%, transparent);
+}
+.drawer-title { font-size: 1.125rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.drawer-meta { margin-top: 0.25rem; font-size: 0.875rem; color: color-mix(in srgb, var(--bar-ink) 75%, transparent); }
+/* Round "more below" arrow over the bottom of the list, like a chat app's jump-to-new button.
+   Shows while the list overflows and has not been scrolled; fades once it is. Round and flat:
+   one of the two documented round shapes besides the spinner, and no shadow. */
+.drawer-more {
+  position: absolute; bottom: 0.75rem; left: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.75rem; height: 2.75rem;
+  border: 0; border-radius: 9999px;
+  background: var(--accent); color: var(--accent-ink);
+  transform: translateX(-50%);
+  transition: opacity 200ms, transform 200ms var(--ease-out), visibility 0s;
+}
+.drawer-more:hover { filter: brightness(1.12); }
+.drawer-more[data-show="false"] {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, 0.5rem);
+  transition: opacity 200ms, transform 200ms var(--ease-out), visibility 0s linear 200ms;
+}
+/* The open drawer's button turns the accent, outline and text, so it reads as "on" and ties to
+   the drawer's accent heading. The top bar is dark while it is open, hence accent-bright. */
+.topbar-btn[data-drawer-button][aria-expanded="true"] { color: var(--accent-bright); }
+.topbar-btn[data-drawer-button][aria-expanded="true"]:hover { background: var(--accent-bright); color: var(--tb-bg); }
+
+/* ---------- Icon actions: icon-only links and buttons in a row (see Iconography in DESIGN.md) ---------- */
+/* One color: the text's own (bar-ink on dark, ink on the page), turning accent-bright (dark) or
+   accent-text (page) on hover. 36px square targets around a 20px icon; a lone remove button
+   gets a 24px one. Markup: <p class="icon-row"><a class="icon-btn" aria-label="…" title="…">svg</a>…</p> */
+.icon-row {
+  display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem;
+  margin: 0.5rem 0 0 -0.5rem;    /* lines the first icon's glyph up with the text above */
+}
+.icon-btn {
+  --icon-hover: var(--accent-text);
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 2.25rem; height: 2.25rem;
+  border: 0; padding: 0; background: transparent;
+  color: inherit;
+  transition: color 150ms;
+}
+.panel .icon-btn, .drawer .icon-btn { --icon-hover: var(--accent-bright); }
+.icon-btn:hover { color: var(--icon-hover); }
+.icon { width: 1.25rem; height: 1.25rem; }
+.icon-btn--remove {              /* one per row, at its end, centered on the title's first line */
+  margin: -0.375rem -0.5rem 0 0;
+}
+.icon-btn--remove .icon { width: 1.5rem; height: 1.5rem; }
+
+/* ---------- Closing note: a bold rule that ends a list, over a quiet line of text ---------- */
+/* The text is dimmed by color, not opacity, so the 2px rule above it stays solid. */
+.closing-note {
+  --note-ink: var(--ink);
+  padding-top: 1rem;
+  border-top: 2px solid var(--note-ink);
+  color: color-mix(in srgb, var(--note-ink) 70%, transparent);
+  font-size: 0.875rem; line-height: 1.375;
+}
+.panel .closing-note, .drawer .closing-note { --note-ink: var(--bar-ink); }
+
+/* ---------- Dated list: what changed and when, newest first ---------- */
+/* A 2px rule on top, thin rules between. Date over the text on phones, beside it from 640px. */
+.dated-list {
+  --dl-date: var(--accent-text);
+  margin: 0; padding: 0; list-style: none;
+  border-top: 2px solid currentColor;
+}
+.panel .dated-list, .drawer .dated-list { --dl-date: var(--accent-bright); }
+.dated-list > li {
+  display: grid; gap: 0.25rem 2rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+@media (min-width: 640px) { .dated-list > li { grid-template-columns: 10rem 1fr; } }
+.dated-list time { font-size: 0.875rem; font-weight: 700; line-height: 1.375; color: var(--dl-date); }
+@media (min-width: 640px) { .dated-list time { padding-top: 0.2rem; } }
+.dated-list :is(h3, h4) { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.375; }
+.dated-list p { margin: 0.25rem 0 0; line-height: 1.375; }
+
+/* ---------- Jump to the current item ---------- */
+/* A small solid triangle (the font's own ▲ / ▼) in a bottom bar that shows while the current
+   row is off screen, and scrolls it back into view. Behavior: kit/jump.js. */
+.jump-btn {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; margin: -0.375rem 0;
+  border: 0; padding: 0; background: transparent;
+  color: var(--accent-bright);
+  font: inherit; font-size: 0.875rem; line-height: 1;
+  transition: color 150ms;
+}
+.jump-btn:hover { color: var(--bar-ink); }
+.jump-btn[hidden] { display: none; }
+/* The row it scrolled to shows a red outline that fades. An outline, not a shadow, so it does
+   not fight the active row's edge. */
+.row[data-flash="true"] {
+  outline: 3px solid var(--accent); outline-offset: -3px;
+  animation: row-flash 1.6s var(--ease-out) forwards;
+}
+@keyframes row-flash { 0%, 40% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
+
+/* ---------- Favorite star ---------- */
+/* An outline star that fills red when chosen. It sits beside a row's main link or button,
+   never inside it. On a filled (hovered or active) row it follows the row's text. */
+.fav-btn {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 2.75rem; height: 2.75rem;
+  border: 0; padding: 0; background: transparent;
+  color: var(--muted);
+  transition: color 150ms;
+}
+.fav-btn svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.fav-btn:hover { color: var(--ink); }
+.fav-btn[aria-pressed="true"] { color: var(--accent-text); }
+.fav-btn[aria-pressed="true"] svg { fill: currentColor; }
+.row:hover .fav-btn, .row[data-active="true"] .fav-btn { color: var(--row-fg); }
+.row:hover .fav-btn[aria-pressed="true"], .row[data-active="true"] .fav-btn[aria-pressed="true"] { color: var(--accent-bright); }
+
+/* ---------- Menu list: links, accordions and submenus (inside .panel) ---------- */
+.menu-list {
+  list-style: none; margin: 0; padding: 0;
+  max-width: 44rem; border-top: 2px solid currentColor;
+}
+.menu-list > li { border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+.menu-link,
+.acc > summary {                 /* a top-level item: big bold line */
+  display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
+  padding: 1rem 0; list-style: none;
+  color: inherit; text-decoration: none;
+  font-size: 1.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em;
+}
+@media (min-width: 768px) { .menu-link, .acc > summary { font-size: 2.25rem; } }
+.acc > summary::-webkit-details-marker { display: none; }
+.menu-link:hover, .acc > summary:hover { color: var(--accent-bright); }
+.menu-link[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent-bright); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+
+/* Plus that becomes a minus: two flat bars. Markup: <span class="acc-icon"><i></i><i></i></span> */
+.acc-icon { position: relative; flex: none; width: 1rem; height: 1rem; }
+.acc-icon i { position: absolute; background: currentColor; }
+.acc-icon i:nth-child(1) { left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; }
+.acc-icon i:nth-child(2) { top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; }
+.acc[open] > summary .acc-icon i:nth-child(2) { display: none; }
+
+.acc-body { padding-bottom: 1rem; }
+.acc[open] > .acc-body { animation: acc-in 450ms var(--ease-out); }
+@keyframes acc-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.submenu {                       /* the items inside an accordion */
+  list-style: none; margin: 0; padding: 0 0 0 1rem;
+  border-left: 2px solid var(--accent-bright);
+}
+.submenu a {
+  display: block; padding: 0.55rem 0;
+  color: inherit; text-decoration: none;
+  font-size: 1.25rem; font-weight: 500; line-height: 1.3;
+}
+.submenu a:hover { color: var(--accent-bright); text-decoration: underline; text-underline-offset: 4px; }
+.submenu a[aria-current="page"] { text-decoration: underline; text-decoration-color: var(--accent-bright); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.submenu .acc > summary { font-size: 1.25rem; font-weight: 500; padding: 0.55rem 0; }  /* a nested accordion */
+.submenu .acc-body { padding-bottom: 0.25rem; }
+
+/* ---------- Form fields: underline only, no boxes ---------- */
+/* Dimmed by color, not opacity, so the required mark after it keeps its full accent. */
+.field-label { display: block; font-size: 0.875rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, currentColor 85%, transparent); }
+.field {
+  display: block; width: 100%;
+  margin-top: 0.25rem; padding: 0.6rem 0;
+  border: 0; border-bottom: 2px solid currentColor; border-radius: 0;
+  background: transparent; color: inherit;
+  font: inherit; font-size: 1.25rem; line-height: 1.3;
+  outline-offset: 4px;
+}
+.field::placeholder { color: currentColor; opacity: 0.45; }
+
+/* Required: the font's own flower asterisk (⁕, U+2055) in the accent, after the label of a
+   required field. No markup: it appears when the label is followed by a :required field (or a
+   select-wrap holding one), or on a choice-group's legend when one of its inputs is required.
+   Add data-required to a label the selectors can't reach. Screen readers skip the mark (the
+   empty alt text after the slash); the field's own `required` is what they announce.
+   .required-mark puts the same mark in running text, for the "⁕ Required" note atop a form. */
+.field-label:is(:has(+ :required), :has(+ .select-wrap > :required), [data-required])::after,
+.choice-group:has(:required) > legend::after,
+.required-mark::before {
+  content: "\2055" / "";
+  color: var(--required-ink, var(--accent-text));
+  font-size: 1.2em; font-weight: 700; line-height: 0;
+  letter-spacing: 0;
+}
+.field-label:is(:has(+ :required), :has(+ .select-wrap > :required), [data-required])::after,
+.choice-group:has(:required) > legend::after { margin-left: 0.35em; }
+.required-mark::before { margin-right: 0.35em; }
+.panel, .drawer { --required-ink: var(--accent-bright); }
+
+/* Select: the same underline field with a chevron drawn from two borders (no icon). The chevron
+   sits on a wrapper, since a <select> can't hold a pseudo-element.
+   Markup: <div class="select-wrap"><select class="field select">…</select></div> */
+.select-wrap { position: relative; margin-top: 0.25rem; }
+.select-wrap > .field { margin-top: 0; }
+.select-wrap::after {
+  content: ""; position: absolute; right: 0.375rem; top: 50%;
+  width: 0.625rem; height: 0.625rem;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-75%) rotate(45deg);
+  pointer-events: none;
+}
+.select { appearance: none; padding-right: 2.25rem; text-overflow: ellipsis; cursor: pointer; }
+.select option { color: var(--ink); background: var(--paper); }  /* the native list is always on the page's ground */
+.select:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Choices: a switch for on/off and radios for one of several, each in a <label class="choice">.
+   Off is drawn in the text's color; on turns the accent (accent-text on the page, accent-bright
+   on dark), so what is chosen stands out. The switch is square like every control; the radio is
+   round, the convention that tells it apart from a check. Group radios in
+   <fieldset class="choice-group"> with a <legend>. */
+.choice {
+  --choice-on: var(--accent-text);      /* ring, dot and filled track when chosen */
+  --choice-thumb: var(--accent-ink);    /* the thumb on a filled track */
+  display: flex; align-items: center; gap: 0.75rem;
+  min-height: 2.75rem;
+  font-size: 1rem; line-height: 1.3;
+  cursor: pointer;
+}
+.panel .choice, .drawer .choice { --choice-on: var(--accent-bright); --choice-thumb: var(--bar); }
+.choice:has(> :disabled) { opacity: 0.6; cursor: not-allowed; }
+.choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-group > legend { padding: 0; margin-bottom: 0.25rem; }
+.choice-group--row { display: flex; flex-wrap: wrap; column-gap: 2rem; }
+.choice-group--row > legend { float: left; width: 100%; }  /* lets the radios flow beside each other */
+
+.switch, .radio {
+  appearance: none; flex: none; position: relative;
+  margin: 0; border: 2px solid currentColor;
+  background: transparent; color: inherit;
+  cursor: inherit;
+}
+.switch {                        /* a square track; the square thumb slides right and the track fills */
+  width: 2.75rem; height: 1.5rem;
+  transition: background-color 150ms, border-color 150ms;
+}
+.switch::before {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 1rem; height: 1rem;
+  background: currentColor;
+  transition: transform 200ms var(--ease-out), background-color 150ms;
+}
+.switch:checked { background: var(--choice-on); border-color: var(--choice-on); }
+.switch:checked::before { background: var(--choice-thumb); transform: translateX(1.25rem); }
+.radio {                         /* a ring; a dot grows in the middle when chosen */
+  display: inline-grid; place-content: center;
+  width: 1.375rem; height: 1.375rem; border-radius: 9999px;
+  transition: border-color 150ms;
+}
+.radio::before {
+  content: ""; width: 0.625rem; height: 0.625rem; border-radius: 9999px;
+  background: var(--choice-on);
+  transform: scale(0);
+  transition: transform 150ms var(--ease-out);
+}
+.radio:checked { border-color: var(--choice-on); }
+.radio:checked::before { transform: scale(1); }
+@media (forced-colors: active) {
+  .switch::before, .radio::before { background: CanvasText; }
+  .radio:checked { border-color: Highlight; }
+  .switch:checked { background: Highlight; border-color: Highlight; }
+  .switch:checked::before { background: Canvas; }
+}
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed; left: var(--gutter);
+  bottom: calc(var(--bar-h) + 1rem); z-index: 45;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 1rem 1.25rem;
+  border-left: 6px solid var(--accent-bright);
+  background: var(--bar); color: var(--bar-ink);
+  font-size: 1rem; font-weight: 500; line-height: 1.35;
+  opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity 350ms var(--ease-out), transform 350ms var(--ease-out);
+}
+.toast[data-show="true"] { opacity: 1; transform: none; }
+
+/* ---------- Little motion pieces ---------- */
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.eq i { width: 3px; height: 4px; background: var(--accent); animation: eq 900ms ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: -300ms; }
+.eq i:nth-child(3) { animation-delay: -600ms; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 14px; } }
+.spinner {
+  width: 1.1rem; height: 1.1rem; border-radius: 9999px;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin 800ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .eq i, .spinner { animation: none !important; }
+  .eq i { height: 10px; }
+  .acc[open] > .acc-body, .panel-tabpanel:not([hidden]), .row[data-flash="true"] { animation: none; }
+  * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}

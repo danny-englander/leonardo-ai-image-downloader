@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="token" content="__TOKEN__">
+  <title>Leonardo downloader</title>
+  <link rel="stylesheet" href="/kit/theme.css">
+  <script>
+    try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <style>
+    /* Page layout only. Everything else comes from the Swiss Minimal kit (theme.css). */
+    :root { --bar-h: 0rem; }
+    .bar { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid currentColor; padding: 0.75rem 0; }
+    .section { border-top: 2px solid var(--ink); padding-top: 0.75rem; margin-bottom: 4rem; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 1.5rem; }
+    .grid { display: grid; gap: 2rem; }
+    @media (min-width: 768px) { .grid--2 { grid-template-columns: 1fr 1fr; column-gap: 3rem; } }
+    .stack > * + * { margin-top: 1.5rem; }
+    .chip-group { margin-top: 0.75rem; }
+    .folder-row { display: flex; gap: 0.75rem; align-items: end; }
+    .folder-row > div { flex: 1; min-width: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 2rem; }
+    [hidden] { display: none !important; }
+    .status { display: inline-flex; align-items: center; gap: 0.6rem; }
+    .out {
+      margin: 0; padding: 1.25rem; min-height: 12rem; max-height: 32rem; overflow: auto;
+      background: var(--bar); color: var(--bar-ink);
+      font: inherit; font-size: 0.875rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .out .stderr { color: var(--accent-bright); }
+    .out .info { font-weight: 700; }
+    .summary { list-style: none; margin: 0 0 1.5rem; padding: 0; }
+    .summary li { display: grid; gap: 0.25rem 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--rule); }
+    @media (min-width: 768px) { .summary li { grid-template-columns: 8rem 1fr; } }
+    .error-text { color: var(--accent-text); margin: 0.5rem 0 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="page">
+      <div class="bar">
+        <span class="small" style="font-weight:500">Leonardo.ai image downloader</span>
+        <button type="button" class="topbar-btn topbar-btn--text" id="theme" data-tip="Switch theme">
+          <span class="label-stack"><span id="theme-label">Dark</span><span aria-hidden="true">Dark</span><span aria-hidden="true">Light</span></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page">
+    <header class="page-title"><h1 class="page-title-text">Leonardo downloader</h1></header>
+
+    <form id="form" class="section" novalidate>
+      <div class="section-head">
+        <h2 class="h2">Run</h2>
+      </div>
+
+      <fieldset class="choice-group choice-group--row">
+        <legend class="field-label">Mode</legend>
+        <label class="choice"><input class="radio" type="radio" name="mode" value="download" checked> Download, then optionally embed</label>
+        <label class="choice"><input class="radio" type="radio" name="mode" value="embed"> Embed metadata only</label>
+      </fieldset>
+
+      <div class="grid grid--2" style="margin-top:2rem">
+        <div class="stack">
+          <div data-download>
+            <div class="grid grid--2" style="gap:1.5rem">
+              <div>
+                <label class="field-label" for="start">Start date</label>
+                <input class="field num" type="date" id="start" name="start" required>
+              </div>
+              <div>
+                <label class="field-label" for="end">End date</label>
+                <input class="field num" type="date" id="end" name="end" required>
+              </div>
+            </div>
+            <div class="chip-group" role="group" aria-label="Date range shortcuts">
+              <button type="button" class="chip" data-range="this">This month</button>
+              <button type="button" class="chip" data-range="last">Last month</button>
+              <button type="button" class="chip" data-range="first">1st–15th</button>
+              <button type="button" class="chip" data-range="second">16th–end</button>
+            </div>
+          </div>
+
+          <div class="folder-row">
+            <div>
+              <label class="field-label" for="folder">Folder</label>
+              <input class="field" id="folder" name="folder" required placeholder="/Volumes/Drive/Leonardo/2026-10" autocomplete="off" spellcheck="false">
+            </div>
+            <button type="button" class="chip" id="choose">Choose…</button>
+          </div>
+
+          <div>
+            <label class="field-label" for="recent">Recent folders</label>
+            <div class="select-wrap">
+              <select class="field select" id="recent">
+                <option value="">No recent folders yet</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack">
+          <fieldset class="choice-group" data-download>
+            <legend class="field-label">Download</legend>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="originals" checked> Original images</label>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="upscales" checked> Upscales</label>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="videos" checked> Videos</label>
+          </fieldset>
+
+          <fieldset class="choice-group">
+            <legend class="field-label">Metadata</legend>
+            <label class="choice" data-download><input class="switch" type="checkbox" role="switch" name="embed"> Embed metadata after download</label>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="force"> Re-tag files already tagged (--force)</label>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned"> Include files with Content Credentials (--include-signed)</label>
+          </fieldset>
+        </div>
+      </div>
+
+      <p class="error-text small" id="form-error" role="alert" hidden></p>
+
+      <div class="actions">
+        <button class="btn" type="submit" id="run">Run</button>
+        <button class="chip" type="button" id="stop" disabled>Stop</button>
+      </div>
+    </form>
+
+    <section class="section" aria-labelledby="output-title">
+      <div class="section-head">
+        <h2 class="h2" id="output-title">Output</h2>
+        <span class="status small muted" id="status" role="status">Idle</span>
+      </div>
+      <pre class="out" id="out" tabindex="0" aria-label="Script output"></pre>
+    </section>
+
+    <section class="section" id="result" aria-labelledby="result-title" hidden>
+      <div class="section-head">
+        <h2 class="h2" id="result-title">Summary</h2>
+      </div>
+      <ul class="summary" id="summary"></ul>
+      <div class="chip-group">
+        <button type="button" class="chip" id="open">Open in Finder</button>
+        <button type="button" class="chip" id="view-log">View log</button>
+      </div>
+      <div id="log-wrap" hidden style="margin-top:1.5rem">
+        <p class="small muted" id="log-name"></p>
+        <pre class="out" id="log" tabindex="0" aria-label="Embed log"></pre>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    var TOKEN = document.querySelector('meta[name="token"]').content;
+    var $ = function (id) { return document.getElementById(id); };
+    var form = $('form');
+    var running = false;
+    var lastFolder = '';
+
+    // ---------- Theme toggle ----------
+    var root = document.documentElement;
+    function curTheme() { return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+    function syncTheme() {
+      var next = curTheme() === 'dark' ? 'Light' : 'Dark';
+      $('theme-label').textContent = next;
+      $('theme').setAttribute('aria-label', 'Switch to ' + next.toLowerCase() + ' theme');
+      $('theme').dataset.tip = 'Switch to ' + next.toLowerCase() + ' theme';
+    }
+    $('theme').onclick = function () {
+      var n = curTheme() === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = n;
+      try { localStorage.setItem('theme', n); } catch (e) {}
+      syncTheme();
+    };
+    syncTheme();
+
+    // ---------- Server calls ----------
+    function api(method, url, body) {
+      return fetch(url, {
+        method: method,
+        headers: Object.assign({ 'x-token': TOKEN }, body ? { 'content-type': 'application/json' } : {}),
+        body: body ? JSON.stringify(body) : undefined,
+      }).then(function (r) {
+        return r.json().then(function (data) {
+          if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+          return data;
+        });
+      });
+    }
+
+    var toastTimer;
+    function toast(msg) {
+      var t = $('toast');
+      t.textContent = msg;
+      t.dataset.show = 'true';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { delete t.dataset.show; }, 4000);
+    }
+
+    // ---------- Dates ----------
+    function iso(d) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function setRange(kind) {
+      var now = new Date();
+      // 1st–15th and 16th–end use the month of the current start date, or this month.
+      var base = /^\d{4}-\d{2}-\d{2}$/.test(form.start.value) ? new Date(form.start.value + 'T00:00:00') : now;
+      var y = base.getFullYear(), m = base.getMonth();
+      if (kind === 'this') { y = now.getFullYear(); m = now.getMonth(); }
+      if (kind === 'last') { y = now.getFullYear(); m = now.getMonth() - 1; }
+      var first = new Date(y, m, 1), last = new Date(y, m + 1, 0);
+      if (kind === 'first') last = new Date(y, m, 15);
+      if (kind === 'second') first = new Date(y, m, 16);
+      form.start.value = iso(first);
+      form.end.value = iso(last);
+      save();
+    }
+    document.querySelectorAll('[data-range]').forEach(function (b) {
+      b.onclick = function () { setRange(b.dataset.range); };
+    });
+
+    // ---------- Mode ----------
+    function mode() { return form.querySelector('[name=mode]:checked').value; }
+    function syncMode() {
+      var dl = mode() === 'download';
+      document.querySelectorAll('[data-download]').forEach(function (el) { el.hidden = !dl; });
+      $('run').textContent = dl ? 'Download' : 'Embed';
+    }
+    form.querySelectorAll('[name=mode]').forEach(function (r) { r.onchange = function () { syncMode(); save(); }; });
+
+    // ---------- Remember the form (a convenience: the page works without it) ----------
+    var FIELDS = ['start', 'end', 'folder', 'originals', 'upscales', 'videos', 'embed', 'force', 'includeSigned'];
+    function save() {
+      var s = { mode: mode() };
+      FIELDS.forEach(function (n) { var el = form[n]; s[n] = el.type === 'checkbox' ? el.checked : el.value; });
+      try { localStorage.setItem('leonardo-ui', JSON.stringify(s)); } catch (e) {}
+    }
+    function restore() {
+      var s = null;
+      try { s = JSON.parse(localStorage.getItem('leonardo-ui')); } catch (e) {}
+      if (s) {
+        FIELDS.forEach(function (n) {
+          var el = form[n];
+          if (s[n] === undefined) return;
+          if (el.type === 'checkbox') el.checked = !!s[n]; else el.value = s[n];
+        });
+        var r = form.querySelector('[name=mode][value="' + s.mode + '"]');
+        if (r) r.checked = true;
+      }
+      if (!form.start.value || !form.end.value) setRange('this');
+    }
+    form.addEventListener('change', save);
+    form.folder.addEventListener('input', save);
+
+    // ---------- Folders ----------
+    function showRecent(list) {
+      var sel = $('recent');
+      sel.innerHTML = '';
+      var prompt = document.createElement('option');
+      prompt.value = '';
+      prompt.textContent = list.length ? 'Choose a recent folder' : 'No recent folders yet';
+      sel.appendChild(prompt);
+      list.forEach(function (p) {
+        var o = document.createElement('option');
+        o.value = p; o.textContent = p;
+        sel.appendChild(o);
+      });
+      sel.disabled = !list.length;
+    }
+    $('recent').onchange = function () {
+      if (this.value) { form.folder.value = this.value; save(); }
+      this.value = '';
+    };
+    $('choose').onclick = function () {
+      var b = this;
+      b.disabled = true;
+      api('POST', '/api/choose-folder', {}).then(function (r) {
+        if (r.folder) { form.folder.value = r.folder; save(); }
+      }).catch(function (e) { toast(e.message); }).finally(function () { b.disabled = false; });
+    };
+
+    // ---------- Running ----------
+    function setRunning(on, label) {
+      running = on;
+      $('run').disabled = on;
+      $('stop').disabled = !on;
+      $('status').innerHTML = '';
+      if (on) {
+        var s = document.createElement('span');
+        s.className = 'spinner'; s.setAttribute('aria-hidden', 'true');
+        $('status').appendChild(s);
+      }
+      $('status').appendChild(document.createTextNode(label));
+    }
+
+    function addLine(l) {
+      var out = $('out');
+      var atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+      var span = document.createElement('span');
+      span.className = l.stream;
+      span.textContent = l.text + '\n';
+      out.appendChild(span);
+      if (atBottom) out.scrollTop = out.scrollHeight;
+    }
+
+    function showResult(job) {
+      var r = job && job.result;
+      if (!r) { $('result').hidden = true; return; }
+      lastFolder = job.folder;
+      var ul = $('summary');
+      ul.innerHTML = '';
+      var lines = r.summary.length ? r.summary : [{ text: r.stopped ? 'Stopped before anything finished.' : 'No summary from the scripts. See the output above.' }];
+      lines.forEach(function (s) {
+        var li = document.createElement('li');
+        var tag = document.createElement('span');
+        tag.className = 'label muted';
+        tag.textContent = s.step === 'embed' ? 'Embed' : s.step ? 'Download' : '';
+        li.appendChild(tag);
+        li.appendChild(document.createTextNode(s.text));
+        ul.appendChild(li);
+      });
+      $('view-log').hidden = !r.hasLog;
+      $('log-wrap').hidden = true;
+      $('result').hidden = false;
+    }
+
+    function connect() {
+      var es = new EventSource('/api/events?token=' + encodeURIComponent(TOKEN));
+      es.addEventListener('hello', function (e) {
+        var d = JSON.parse(e.data);
+        $('out').textContent = '';
+        d.lines.forEach(addLine);
+        if (d.job && d.job.running) setRunning(true, 'Running');
+        else if (d.job) { setRunning(false, d.job.result.stopped ? 'Stopped' : 'Finished'); showResult(d.job); }
+      });
+      es.addEventListener('start', function () {
+        $('out').textContent = '';
+        $('result').hidden = true;
+        setRunning(true, 'Running');
+      });
+      es.addEventListener('step', function (e) {
+        setRunning(true, JSON.parse(e.data).name === 'embed' ? 'Embedding metadata' : 'Downloading');
+      });
+      es.addEventListener('line', function (e) { addLine(JSON.parse(e.data)); });
+      es.addEventListener('done', function (e) {
+        var job = JSON.parse(e.data);
+        var r = job.result;
+        setRunning(false, r.stopped ? 'Stopped' : r.code === 0 ? 'Finished' : 'Finished with errors');
+        showResult(job);
+        $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      });
+    }
+
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      if (running) return;
+      var err = $('form-error');
+      err.hidden = true;
+      var body = {
+        mode: mode(),
+        start: form.start.value, end: form.end.value,
+        folder: form.folder.value.trim(),
+        kinds: { originals: form.originals.checked, upscales: form.upscales.checked, videos: form.videos.checked },
+        embed: form.embed.checked, force: form.force.checked, includeSigned: form.includeSigned.checked,
+      };
+      api('POST', '/api/run', body).then(function (r) {
+        showRecent(r.recent);
+      }).catch(function (e) {
+        err.textContent = e.message;
+        err.hidden = false;
+      });
+    };
+
+    $('stop').onclick = function () {
+      api('POST', '/api/stop', {}).catch(function (e) { toast(e.message); });
+    };
+
+    $('open').onclick = function () {
+      api('POST', '/api/open', { folder: lastFolder }).catch(function (e) { toast(e.message); });
+    };
+
+    $('view-log').onclick = function () {
+      api('GET', '/api/log?folder=' + encodeURIComponent(lastFolder)).then(function (r) {
+        $('log-name').textContent = r.file;
+        $('log').textContent = r.text;
+        $('log-wrap').hidden = false;
+      }).catch(function (e) { toast(e.message); });
+    };
+
+    restore();
+    syncMode();
+    api('GET', '/api/state').then(function (s) { showRecent(s.recent); }).catch(function (e) { toast(e.message); });
+    connect();
+  </script>
+</body>
+</html>

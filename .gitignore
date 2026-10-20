@@ -1,6 +1,9 @@
 # Your real API key
 .env
 
+# Recent folders remembered by the web page (npm run ui)
+.leonardo-ui.json
+
 # Downloaded images, videos and metadata
 leonardo-*/
 
