@@ -107,7 +107,7 @@ This starts a small local server and opens the page. Pick the dates (or This mon
 - It uses port 4580, or any free port if that's taken; `node ui/server.mjs --port 5000 --no-open` changes both.
 - Recent folders are kept in `.leonardo-ui.json` here, which git ignores.
 
-The page uses the Swiss Minimal kit (`ui/kit/theme.css`, from release v2026.10.20) with the Overused Grotesk and Source Code Pro fonts (`ui/fonts/`, SIL OFL 1.1).
+The page uses the Swiss Minimal kit (`ui/kit/theme.css`, from release v2026.10.20.3) with the Overused Grotesk and Source Code Pro fonts (`ui/fonts/`, SIL OFL 1.1).
 
 ## What you get
 

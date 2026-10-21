@@ -193,6 +193,12 @@ pre {                            /* a block of code: square, a thin rule round i
   tab-size: 2;
 }
 pre code { font-size: inherit; } /* code inside pre doesn't shrink twice */
+pre .pre-cmd { font-weight: 700; }             /* a command line in output, e.g. "$ npm test" */
+pre .pre-err { color: var(--accent-text); }    /* an error line */
+/* Terminal output and logs: a dark block in both themes, like the panel and the toast.
+   Markup: <pre class="pre--bar" tabindex="0">. Errors there use accent-bright. */
+pre.pre--bar { border-color: var(--bar); background: var(--bar); color: var(--bar-ink); }
+.pre--bar .pre-err { color: var(--accent-bright); }
 kbd {                            /* a key: outlined like the top-bar buttons */
   padding: 0 0.3em;
   border: 1px solid currentColor;
@@ -526,6 +532,27 @@ html[data-drawer-open] { overflow: hidden; }  /* stop the page scrolling behind 
   font-size: 0.875rem; line-height: 1.375;
 }
 .panel .closing-note, .drawer .closing-note { --note-ink: var(--bar-ink); }
+
+/* ---------- Ellipse: an oval code badge, like the "CH" on the back of a Swiss car ---------- */
+/* Sized in em, so it scales with the text it sits in (text-4xl makes a big one). 1 to 3
+   letters. Paper with ink letters by default, so it flips with the theme; --solid fills it
+   with ink. On a bar surface it takes the bar's colors. */
+.ellipse {
+  --el-bg: var(--paper);
+  --el-fg: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 2em; min-width: 3em; padding: 0 0.7em;
+  border: max(2px, 0.07em) solid var(--el-fg);
+  border-radius: 50%;            /* a true ellipse at any width */
+  background: var(--el-bg);
+  color: var(--el-fg);
+  font-weight: 700; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.ellipse--solid { --el-bg: var(--ink); --el-fg: var(--paper); }
+.panel .ellipse, .drawer .ellipse, .page-title--bar .ellipse { --el-bg: var(--bar); --el-fg: var(--bar-ink); }
+.panel .ellipse--solid, .drawer .ellipse--solid, .page-title--bar .ellipse--solid { --el-bg: var(--bar-ink); --el-fg: var(--bar); }
 
 /* ---------- Dated list: what changed and when, newest first ---------- */
 /* A 2px rule on top, thin rules between. Date over the text on phones, beside it from 640px. */
