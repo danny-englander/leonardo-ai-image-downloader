@@ -120,6 +120,9 @@ export function createUiServer(options = {}) {
   const nodeArgs = options.nodeArgs ?? [];
   const chooseFolder = options.chooseFolder ?? osascriptChooseFolder;
   const openFolder = options.openFolder ?? ((p) => execFile("open", [p]));
+  // Read once, so the page always matches this server's code. Reading it per request let a
+  // server started before an update show new controls (like Dry run) that it would ignore.
+  const page = fs.readFileSync(path.join(UI, "index.html"), "utf8").replace("__TOKEN__", token);
 
   let job = null; // { id, mode, folder, steps, lines, child, stopped, done }
   const clients = new Set();
@@ -242,14 +245,13 @@ export function createUiServer(options = {}) {
     if (req.headers["sec-fetch-site"] === "cross-site") return json(res, 403, { error: "Cross-site request." });
 
     if (req.method === "GET" && url.pathname === "/") {
-      const html = fs.readFileSync(path.join(UI, "index.html"), "utf8").replace("__TOKEN__", token);
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
         "x-frame-options": "DENY",
         "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
       });
-      return res.end(html);
+      return res.end(page);
     }
     if (req.method === "GET" && STATIC[url.pathname]) {
       const [file, type] = STATIC[url.pathname];
