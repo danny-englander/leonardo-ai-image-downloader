@@ -311,7 +311,8 @@ async function main() {
       for (const d of downloads) {
         const { id, url, name, dir } = d;
         // Already downloaded on an earlier run (even if the file was renamed to avoid a clash).
-        if (id && manifest[id]) {
+        // A file that has since been deleted from disk is downloaded again.
+        if (id && manifest[id] && (await exists(path.join(outArg, manifest[id])))) {
           d.saved = manifest[id];
           skipped++;
           // An image saved loose that has since been upscaled: move it into its new group folder.
