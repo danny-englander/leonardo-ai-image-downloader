@@ -35,6 +35,7 @@
     @media (min-width: 768px) { .summary li { grid-template-columns: 8rem 1fr; } }
     /* A note under a switch, lined up with its label text (switch width + gap). */
     .choice-note { margin: -0.5rem 0 0.5rem 3.5rem; max-width: 34rem; }
+    .group-intro { margin: 0 0 0.5rem; max-width: 34rem; }
     .error-text { color: var(--accent-text); margin: 0.5rem 0 0; }
   </style>
 </head>
@@ -111,12 +112,14 @@
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="videos" checked> Videos</label>
           </fieldset>
 
-          <fieldset class="choice-group">
+          <fieldset class="choice-group" aria-describedby="metadata-intro">
             <legend class="field-label">Metadata</legend>
+            <p class="small muted group-intro" id="metadata-intro">Embedding writes each file's prompt, model, creation date and keywords into the image or video itself, so Lightroom, Bridge, Finder and other apps can show and search them.</p>
             <label class="choice" data-download><input class="switch" type="checkbox" role="switch" name="embed"> Embed metadata after download</label>
-            <label class="choice"><input class="switch" type="checkbox" role="switch" name="force"> Re-tag files already tagged (--force)</label>
-            <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned" aria-describedby="signed-note"> Also tag files with Content Credentials (--include-signed)</label>
-            <p class="small muted choice-note" id="signed-note">Some files carry a signed record of where they came from (C2PA). These are skipped by default, because tagging them makes that record show as tampered.</p>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="force" aria-describedby="force-note"> Embed again in files that already have it (--force)</label>
+            <p class="small muted choice-note" id="force-note">Files are normally embedded once, and later runs leave them alone. Turn this on to write their metadata again, for example after updating this tool.</p>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned" aria-describedby="signed-note"> Embed in files with Content Credentials too (--include-signed)</label>
+            <p class="small muted choice-note" id="signed-note">Some files carry a signed record of where they came from (C2PA). They're skipped by default, because changing them makes that record show as tampered.</p>
           </fieldset>
 
           <fieldset class="choice-group">
