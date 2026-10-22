@@ -33,6 +33,8 @@
     .summary { list-style: none; margin: 0 0 1.5rem; padding: 0; }
     .summary li { display: grid; gap: 0.25rem 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--rule); }
     @media (min-width: 768px) { .summary li { grid-template-columns: 8rem 1fr; } }
+    /* A note under a switch, lined up with its label text (switch width + gap). */
+    .choice-note { margin: -0.5rem 0 0.5rem 3.5rem; max-width: 34rem; }
     .error-text { color: var(--accent-text); margin: 0.5rem 0 0; }
   </style>
 </head>
@@ -113,7 +115,8 @@
             <legend class="field-label">Metadata</legend>
             <label class="choice" data-download><input class="switch" type="checkbox" role="switch" name="embed"> Embed metadata after download</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="force"> Re-tag files already tagged (--force)</label>
-            <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned"> Include files with Content Credentials (--include-signed)</label>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned" aria-describedby="signed-note"> Also tag files with Content Credentials (--include-signed)</label>
+            <p class="small muted choice-note" id="signed-note">Some files carry a signed record of where they came from (C2PA). These are skipped by default, because tagging them makes that record show as tampered.</p>
           </fieldset>
 
           <fieldset class="choice-group">
