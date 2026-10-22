@@ -8,6 +8,7 @@
 // tagged yet (e.g. new downloads). Add --force to re-tag everything; values are replaced, not duplicated.
 // Writes JPG, PNG, WebP and MP4. MP3s are skipped (ExifTool can't write audio tags).
 // Each run writes ~leonardo-embed-log_<date>_<time>.txt in the folder, listing what happened to each file.
+// Add --dry-run to list the files that would be tagged without changing them or writing a log.
 //
 // Files with signed Content Credentials (C2PA) are skipped, because changing them would make
 // the credentials show as tampered. Add --include-signed to embed into those too.
@@ -20,9 +21,10 @@ import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
 const INCLUDE_SIGNED = args.includes("--include-signed");
 const FORCE = args.includes("--force");
+const DRY = args.includes("--dry-run");
 const folder = args.find((a) => !a.startsWith("--"));
 if (!folder) {
-  console.error("Usage: node leonardo-embed-metadata.mjs FOLDER [--include-signed] [--force]");
+  console.error("Usage: node leonardo-embed-metadata.mjs FOLDER [--include-signed] [--force] [--dry-run]");
   process.exit(1);
 }
 try {
@@ -241,6 +243,13 @@ for (const { file, info, entry } of candidates) {
 const counts = () => `${results.alreadyTagged.length} already tagged, ${results.signed.length} skipped (C2PA)`;
 if (results.signed.length) console.log(`Skipping ${results.signed.length} file(s) with Content Credentials (C2PA).`);
 if (results.alreadyTagged.length) console.log(`Skipping ${results.alreadyTagged.length} file(s) already tagged (use --force to re-tag).`);
+
+if (DRY) {
+  await fs.rm(tmpDir, { recursive: true, force: true });
+  for (const file of queue) console.log(`Would tag ${file}`);
+  console.log(`Dry run done. Would tag ${queue.length} file(s), ${counts()}, ${results.missing.length} missing, ${results.notWritable.length} not writable. No log written.`);
+  process.exit(0);
+}
 
 if (queue.length === 0) {
   await fs.rm(tmpDir, { recursive: true, force: true });

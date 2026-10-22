@@ -35,7 +35,7 @@ const MAX_RECENT = 8;
 const MAX_LINES = 5000; // output kept for a page that connects mid-job
 const LOG_RE = /^~leonardo-embed-log_.*\.txt$/;
 // Lines from the scripts that make up the summary at the end of a run.
-const SUMMARY_RE = /^(Done\.|Nothing new to tag|Info files:|Moved \d|Skipping \d|Variation types|Skipped embed)/;
+const SUMMARY_RE = /^(Done\.|Dry run done\.|Nothing new to tag|Info files:|Moved \d|Would move \d|Skipping \d|Variation types|Skipped embed)/;
 
 // ---------- Input validation ----------
 
@@ -64,13 +64,15 @@ export function validateRun(body) {
   const folder = cleanFolder(body.folder);
   if (!folder) return { error: "Folder must be an absolute path, e.g. /Volumes/Drive/Leonardo/2026-10." };
 
+  const dry = body.dryRun === true ? ["--dry-run"] : [];
   const embedArgs = [folder];
   if (body.force === true) embedArgs.push("--force");
   if (body.includeSigned === true) embedArgs.push("--include-signed");
+  embedArgs.push(...dry);
 
   if (mode === "embed") {
     if (!isDir(folder)) return { error: `Folder not found: ${folder}` };
-    return { job: { mode, folder, steps: [{ name: "embed", script: EMBED, args: embedArgs }] } };
+    return { job: { mode, folder, dryRun: dry.length > 0, steps: [{ name: "embed", script: EMBED, args: embedArgs }] } };
   }
 
   if (!isDate(body.start) || !isDate(body.end)) return { error: "Dates must be real dates in YYYY-MM-DD format." };
@@ -85,9 +87,14 @@ export function validateRun(body) {
   // All three on means no flags, the same as the command line's default.
   const kindArgs = chosen.length === flags.length ? [] : chosen.map(([, f]) => f);
 
-  const steps = [{ name: "download", script: DOWNLOAD, args: [body.start, body.end, folder, ...kindArgs] }];
-  if (body.embed === true) steps.push({ name: "embed", script: EMBED, args: embedArgs });
-  return { job: { mode, folder, steps } };
+  const steps = [{ name: "download", script: DOWNLOAD, args: [body.start, body.end, folder, ...kindArgs, ...dry] }];
+  if (body.embed === true) {
+    // A dry run downloads nothing, so an embed dry run after it would only list missing files.
+    steps.push(dry.length
+      ? { name: "embed", note: "Skipped embed in a dry run: the files it would tag aren't downloaded yet." }
+      : { name: "embed", script: EMBED, args: embedArgs });
+  }
+  return { job: { mode, folder, dryRun: dry.length > 0, steps } };
 }
 
 // ---------- The newest embed log in a folder ----------
@@ -151,7 +158,7 @@ export function createUiServer(options = {}) {
   };
 
   const jobState = () => job && {
-    id: job.id, mode: job.mode, folder: job.folder, running: !job.done,
+    id: job.id, mode: job.mode, folder: job.folder, dryRun: job.dryRun, running: !job.done,
     result: job.result ?? null,
   };
 
@@ -165,6 +172,7 @@ export function createUiServer(options = {}) {
         break;
       }
       j.step = step.name;
+      if (step.note) { emitLine("info", step.note); continue; }
       const shown = ["node", path.basename(step.script), ...step.args].join(" ");
       emitLine("info", `$ ${shown}`);
       send("step", { name: step.name });

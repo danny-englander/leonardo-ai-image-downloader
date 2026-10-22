@@ -21,6 +21,7 @@
 // Re-running only downloads what's new: existing files are never overwritten (the hidden
 // .leonardo-downloaded.json in the folder tracks what's been saved), and info files are only
 // rewritten when new files are added to them.
+// Add --dry-run to list what would be downloaded, moved and written without changing anything.
 // Requires Node 24 (see .nvmrc). No npm packages needed.
 
 import fs from "node:fs/promises";
@@ -33,10 +34,11 @@ const args = process.argv.slice(2);
 const KINDS = { originals: "--originals", upscales: "--upscaled", videos: "--videos" };
 const anyKind = Object.values(KINDS).some((flag) => args.includes(flag));
 const WANT = Object.fromEntries(Object.entries(KINDS).map(([k, flag]) => [k, !anyKind || args.includes(flag)]));
+const DRY = args.includes("--dry-run");
 const [startArg, endArg, outArg = "./leonardo-images"] = args.filter((a) => !a.startsWith("--"));
 
 if (!KEY || !startArg || !endArg) {
-  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos]");
+  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos] [--dry-run]");
   console.error("Example: LEONARDO_API_KEY=abc123 node leonardo-download.mjs 2026-09-01 2026-09-30");
   process.exit(1);
 }
@@ -79,7 +81,11 @@ async function getJson(url) {
   return res.json();
 }
 
+// Paths a dry run would have created, so later names in the same run still avoid them.
+const planned = new Set();
+
 async function exists(p) {
+  if (planned.has(p)) return true;
   try { await fs.access(p); return true; } catch { return false; }
 }
 
@@ -163,7 +169,8 @@ async function main() {
   const userId = me.user_details?.[0]?.user?.id;
   if (!userId) throw new Error("Could not find your user ID in the /me response.");
 
-  await fs.mkdir(outArg, { recursive: true });
+  if (DRY) console.log("Dry run: nothing will be downloaded, moved or written.\n");
+  else await fs.mkdir(outArg, { recursive: true });
 
   // Readable names for Leonardo's platform models (others fall back to the name in the filename).
   const modelNames = {};
@@ -177,7 +184,8 @@ async function main() {
   const manifest = (await exists(manifestFile))
     ? JSON.parse(await fs.readFile(manifestFile, "utf8"))
     : {};
-  const saveManifest = () => fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2));
+  // A dry run still updates the manifest in memory, so the rest of the run sees what it would hold.
+  const saveManifest = async () => { if (!DRY) await fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2)); };
 
   // If the name is taken (e.g. the same prompt run twice), add the generation ID.
   // `dir` is a subfolder of the output folder ("" for the output folder itself).
@@ -205,7 +213,8 @@ async function main() {
       manifest[key] = folder;
       await saveManifest();
     }
-    await fs.mkdir(path.join(outArg, manifest[key]), { recursive: true });
+    if (DRY) planned.add(path.join(outArg, manifest[key]));
+    else await fs.mkdir(path.join(outArg, manifest[key]), { recursive: true });
     return manifest[key];
   }
 
@@ -222,8 +231,12 @@ async function main() {
     } catch {
       infoCreated++;
     }
-    await fs.writeFile(file, JSON.stringify(info, null, 2) + "\n");
-    await setFileTimes(file, created);
+    if (DRY) {
+      planned.add(file);
+    } else {
+      await fs.writeFile(file, JSON.stringify(info, null, 2) + "\n");
+      await setFileTimes(file, created);
+    }
     if (!manifest[key]) {
       manifest[key] = path.relative(outArg, file);
       await saveManifest();
@@ -318,12 +331,24 @@ async function main() {
           // An image saved loose that has since been upscaled: move it into its new group folder.
           if (path.dirname(d.saved) !== (dir || ".") && (await exists(path.join(outArg, d.saved)))) {
             const target = await uniquePath(dir, path.basename(d.saved), gen.id);
-            await fs.rename(path.join(outArg, d.saved), target);
+            if (DRY) planned.add(target);
+            else await fs.rename(path.join(outArg, d.saved), target);
             d.saved = manifest[id] = path.relative(outArg, target);
             await saveManifest();
             moved++;
-            console.log(`Moved ${target}`);
+            console.log(`${DRY ? "Would move" : "Moved"} ${target}`);
           }
+          continue;
+        }
+
+        // A dry run doesn't fetch the file, so the name keeps the extension from Leonardo's URL.
+        if (DRY) {
+          const file = await uniquePath(dir, name, gen.id);
+          planned.add(file);
+          d.saved = path.relative(outArg, file);
+          if (id) manifest[id] = d.saved;
+          saved++;
+          console.log(`Would save ${file}`);
           continue;
         }
 
@@ -349,7 +374,7 @@ async function main() {
         infoGroups.push({ key: `infojson:${gen.id}`, dir: "", name: firstName, loose: true });
       } else if (manifest[`infojson:${gen.id}`]) {
         // Every loose image of this generation has moved into a group folder: drop the old info file.
-        await fs.rm(path.join(outArg, manifest[`infojson:${gen.id}`]), { force: true });
+        if (!DRY) await fs.rm(path.join(outArg, manifest[`infojson:${gen.id}`]), { force: true });
         delete manifest[`infojson:${gen.id}`];
         await saveManifest();
       }
@@ -366,9 +391,15 @@ async function main() {
     await sleep(300); // be gentle with the API
   }
 
-  console.log(`\nDone. Saved ${saved} new file(s), skipped ${skipped} already downloaded.`);
-  console.log(`Info files: ${infoCreated} new, ${infoUpdated} updated with new files, the rest unchanged.`);
-  if (moved) console.log(`Moved ${moved} file(s) into group folders because they now have upscales.`);
+  if (DRY) {
+    console.log(`\nDry run done. Would save ${saved} new file(s), skip ${skipped} already downloaded.`);
+    console.log(`Info files: would write ${infoCreated} new, update ${infoUpdated} with new files, leave the rest unchanged.`);
+    if (moved) console.log(`Would move ${moved} file(s) into group folders because they now have upscales.`);
+  } else {
+    console.log(`\nDone. Saved ${saved} new file(s), skipped ${skipped} already downloaded.`);
+    console.log(`Info files: ${infoCreated} new, ${infoUpdated} updated with new files, the rest unchanged.`);
+    if (moved) console.log(`Moved ${moved} file(s) into group folders because they now have upscales.`);
+  }
   if (WANT.upscales) {
     const seen = Object.entries(variationTypes).map(([t, n]) => `${t} (${n})`).join(", ");
     console.log(`Variation types found in this date range: ${seen || "none"}`);

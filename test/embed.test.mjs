@@ -57,6 +57,20 @@ test("re-running only tags new files and leaves tagged ones untouched", { skip }
   assert.deepEqual(snapshot(out), before);
 });
 
+test("--dry-run lists the files it would tag and changes nothing, log included", { skip }, () => {
+  const out = tempDir();
+  run(DOWNLOAD, ["2026-09-01", "2026-09-30", out], { scenario });
+  const before = fs.readdirSync(out, { recursive: true }).sort();
+  const files = snapshot(out);
+
+  const result = run(EMBED, [out, "--dry-run"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Would tag .*flux_a_pool-1\.png/);
+  assert.match(result.stdout, /Dry run done\. Would tag 3 file\(s\), 0 already tagged/);
+  assert.deepEqual(fs.readdirSync(out, { recursive: true }).sort(), before, "no log written");
+  assert.deepEqual(snapshot(out), files);
+});
+
 test("writes a timestamped log for each run with the files tagged and the errors", { skip }, () => {
   const logs = (dir) => fs.readdirSync(dir).filter((f) => f.startsWith("~leonardo-embed-log_")).sort();
   const out = tempDir();

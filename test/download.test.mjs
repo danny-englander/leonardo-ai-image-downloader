@@ -124,6 +124,46 @@ test("re-running downloads nothing new and leaves every file untouched", () => {
   assert.deepEqual(snapshot(out), before);
 });
 
+test("downloads again any file deleted since the last run", () => {
+  const out = tempDir();
+  run(DOWNLOAD, [...RANGE, out], { scenario: september() });
+  fs.rmSync(path.join(out, "flux_a_pool-1.jpg"));
+  fs.rmSync(path.join(out, "flux_a_pool-0"), { recursive: true });
+
+  const again = run(DOWNLOAD, [...RANGE, out], { scenario: september() });
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /Saved 5 new file\(s\), skipped 1 already downloaded/);
+  assert.ok(listFiles(out).includes("flux_a_pool-1.jpg"));
+  assert.ok(listFiles(out).includes("flux_a_pool-0/flux_a_pool-0_aurora-upscaler-precise.jpg"));
+});
+
+test("--dry-run lists what it would save and writes nothing, not even the folder", () => {
+  const out = path.join(tempDir(), "new-folder");
+  const result = run(DOWNLOAD, [...RANGE, out, "--dry-run"], { scenario: september() });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Would save .*flux_a_pool-0\/flux_a_pool-0_aurora-upscaler-creative_2\.jpg/);
+  assert.match(result.stdout, /Dry run done\. Would save 6 new file\(s\), skip 0 already downloaded/);
+  assert.match(result.stdout, /Info files: would write 3 new/);
+  assert.equal(fs.existsSync(out), false);
+});
+
+test("--dry-run after a real run reports the moves and new files without making them", () => {
+  const out = tempDir();
+  run(DOWNLOAD, [...RANGE, out], { scenario: september() });
+  const before = snapshot(out);
+  const manifest = fs.readFileSync(path.join(out, ".leonardo-downloaded.json"), "utf8");
+
+  const later = september();
+  later.generations[0].generated_images[1].generated_image_variation_generics.push(
+    upscale("up-5", "aurora-upscaler-precise"));
+  const result = run(DOWNLOAD, [...RANGE, out, "--dry-run"], { scenario: later });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Would move .*flux_a_pool-1\/flux_a_pool-1\.jpg/);
+  assert.match(result.stdout, /Would save 1 new file\(s\), skip 6 already downloaded/);
+  assert.deepEqual(snapshot(out), before);
+  assert.equal(fs.readFileSync(path.join(out, ".leonardo-downloaded.json"), "utf8"), manifest);
+});
+
 test("later runs add new upscales and move newly upscaled images into a folder", () => {
   const out = tempDir();
   run(DOWNLOAD, [...RANGE, out], { scenario: september() });

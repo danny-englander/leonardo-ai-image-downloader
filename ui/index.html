@@ -26,6 +26,8 @@
     #stop { align-items: center; padding: 0 1.8rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
     [hidden] { display: none !important; }
     .status { display: inline-flex; align-items: center; gap: 0.6rem; }
+    /* The copy button's 36px target reaches past the status text; pull it in so its glyph lines up with the page edge. */
+    .output-tools { display: flex; align-items: center; gap: 0.5rem; margin: -0.5rem -0.5rem -0.5rem 0; }
     /* Script output and the log are the kit's dark code block (pre--bar); only their height is ours. */
     .out { min-height: 12rem; max-height: 16rem; overflow: auto; }
     .summary { list-style: none; margin: 0 0 1.5rem; padding: 0; }
@@ -113,6 +115,11 @@
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="force"> Re-tag files already tagged (--force)</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned"> Include files with Content Credentials (--include-signed)</label>
           </fieldset>
+
+          <fieldset class="choice-group">
+            <legend class="field-label">Preview</legend>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="dryRun"> Dry run: list what would happen, change nothing (--dry-run)</label>
+          </fieldset>
         </div>
       </div>
 
@@ -127,7 +134,13 @@
     <section class="section" aria-labelledby="output-title">
       <div class="section-head">
         <h2 class="h2" id="output-title">Output</h2>
-        <span class="status small muted" id="status" role="status">Idle</span>
+        <div class="output-tools">
+          <span class="status small muted" id="status" role="status">Idle</span>
+          <button type="button" class="icon-btn" id="copy" aria-label="Copy the script output" title="Copy output">
+            <svg class="icon" id="copy-icon" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"/></svg>
+            <svg class="icon" id="copied-icon" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" hidden><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg>
+          </button>
+        </div>
       </div>
       <pre class="pre--bar out" id="out" tabindex="0" aria-label="Script output"></pre>
     </section>
@@ -228,7 +241,7 @@
     form.querySelectorAll('[name=mode]').forEach(function (r) { r.onchange = function () { syncMode(); save(); }; });
 
     // ---------- Remember the form (a convenience: the page works without it) ----------
-    var FIELDS = ['start', 'end', 'folder', 'originals', 'upscales', 'videos', 'embed', 'force', 'includeSigned'];
+    var FIELDS = ['start', 'end', 'folder', 'originals', 'upscales', 'videos', 'embed', 'force', 'includeSigned', 'dryRun'];
     function save() {
       var s = { mode: mode() };
       FIELDS.forEach(function (n) { var el = form[n]; s[n] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -311,6 +324,7 @@
       var r = job && job.result;
       if (!r) { $('result').hidden = true; return; }
       lastFolder = job.folder;
+      $('result-title').textContent = job.dryRun ? 'Summary: dry run' : 'Summary';
       var ul = $('summary');
       ul.innerHTML = '';
       var lines = r.summary.length ? r.summary : [{ text: r.stopped ? 'Stopped before anything finished.' : 'No summary from the scripts. See the output above.' }];
@@ -328,28 +342,34 @@
       $('result').hidden = false;
     }
 
+    // Status labels say "Dry run: …" while a dry run is going, so it can't be mistaken for the real thing.
+    var dryRun = false;
+    function label(text) { return dryRun ? 'Dry run: ' + text.toLowerCase() : text; }
+
     function connect() {
       var es = new EventSource('/api/events?token=' + encodeURIComponent(TOKEN));
       es.addEventListener('hello', function (e) {
         var d = JSON.parse(e.data);
         $('out').textContent = '';
         d.lines.forEach(addLine);
-        if (d.job && d.job.running) setRunning(true, 'Running');
-        else if (d.job) { setRunning(false, d.job.result.stopped ? 'Stopped' : 'Finished'); showResult(d.job); }
+        dryRun = !!(d.job && d.job.dryRun);
+        if (d.job && d.job.running) setRunning(true, label('Running'));
+        else if (d.job) { setRunning(false, label(d.job.result.stopped ? 'Stopped' : 'Finished')); showResult(d.job); }
       });
-      es.addEventListener('start', function () {
+      es.addEventListener('start', function (e) {
+        dryRun = !!JSON.parse(e.data).dryRun;
         $('out').textContent = '';
         $('result').hidden = true;
-        setRunning(true, 'Running');
+        setRunning(true, label('Running'));
       });
       es.addEventListener('step', function (e) {
-        setRunning(true, JSON.parse(e.data).name === 'embed' ? 'Embedding metadata' : 'Downloading');
+        setRunning(true, label(JSON.parse(e.data).name === 'embed' ? 'Embedding metadata' : 'Downloading'));
       });
       es.addEventListener('line', function (e) { addLine(JSON.parse(e.data)); });
       es.addEventListener('done', function (e) {
         var job = JSON.parse(e.data);
         var r = job.result;
-        setRunning(false, r.stopped ? 'Stopped' : r.code === 0 ? 'Finished' : 'Finished with errors');
+        setRunning(false, label(r.stopped ? 'Stopped' : r.code === 0 ? 'Finished' : 'Finished with errors'));
         showResult(job);
         $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
       });
@@ -366,6 +386,7 @@
         folder: form.folder.value.trim(),
         kinds: { originals: form.originals.checked, upscales: form.upscales.checked, videos: form.videos.checked },
         embed: form.embed.checked, force: form.force.checked, includeSigned: form.includeSigned.checked,
+        dryRun: form.dryRun.checked,
       };
       api('POST', '/api/run', body).then(function (r) {
         showRecent(r.recent);
@@ -380,6 +401,42 @@
       if (stopping) return;
       stopping = true;
       api('POST', '/api/stop', {}).catch(function (e) { stopping = false; toast(e.message); });
+    };
+
+    // Copy the output as plain text. The icon turns into a check for a moment to confirm.
+    // Where the clipboard API is blocked, fall back to copying a selected, offscreen textarea.
+    function copyBySelection(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+      $('copy').focus();
+      return ok;
+    }
+    var copiedTimer;
+    // SVG elements have no .hidden property, so set the attribute itself.
+    function showCopied(on) {
+      $('copy-icon').toggleAttribute('hidden', on);
+      $('copied-icon').toggleAttribute('hidden', !on);
+    }
+    function copied(ok) {
+      if (!ok) { toast('Could not copy. Select the output and press ⌘C.'); return; }
+      showCopied(true);
+      toast('Output copied.');
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(function () { showCopied(false); }, 2000);
+    }
+    $('copy').onclick = function () {
+      var text = $('out').textContent;
+      if (!text) { toast('Nothing to copy yet.'); return; }
+      if (!navigator.clipboard) { copied(copyBySelection(text)); return; }
+      navigator.clipboard.writeText(text).then(function () { copied(true); })
+        .catch(function () { copied(copyBySelection(text)); });
     };
 
     $('open').onclick = function () {

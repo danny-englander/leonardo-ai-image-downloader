@@ -84,12 +84,26 @@ node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-octo
 
 Re-running either script only handles what's new, so you can run a month again at the end of the month:
 
-- Files already downloaded are skipped, and existing files are never overwritten.
+- Files already downloaded are skipped, and existing files are never overwritten. A file you've deleted from the folder is downloaded again.
 - Info files are only rewritten when new files (such as a new upscale) are added to them.
 - An image downloaded before it was upscaled is moved into its new folder alongside the upscale.
 - The embed script only writes to files it hasn't tagged yet. Add `--force` to re-tag everything.
 
 Each output folder has a hidden `.leonardo-downloaded.json` that records what's been downloaded. Keep it: without it, the next run downloads everything again.
+
+### Dry run
+
+Add `--dry-run` to either script to see what it would do without changing anything. The download script lists the files it would save and move, and the embed script lists the files it would tag. Neither writes files, folders, the manifest or a log:
+
+```bash
+node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-october --dry-run
+```
+
+```bash
+node leonardo-embed-metadata.mjs ./leonardo-october --dry-run
+```
+
+A dry run doesn't fetch the images, so a file Leonardo names `.jpg` but serves as PNG is listed as `.jpg` and saved as `.png` by a real run.
 
 ### Web page
 
@@ -99,7 +113,7 @@ To use both scripts from a page in your browser instead of the command line:
 npm run ui
 ```
 
-This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Start. The scripts' output streams in live; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded.
+This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Start. The scripts' output streams in live, with a copy button beside it; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded. Turn on Dry run to preview a run without changing anything; in download mode it skips the embed step, since nothing would be downloaded to tag.
 
 - It runs the same two scripts, so everything above still applies, and the command line keeps working.
 - Your API key is read from `.env` on the server and is never sent to the page. Edits to `.env` apply to the next run.
