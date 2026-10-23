@@ -195,6 +195,53 @@ test("later runs add new upscales and move newly upscaled images into a folder",
   assert.equal(readJson(path.join(out, "flux_a_pool-0/flux_a_pool_info.json")).upscales.length, 4);
 });
 
+test("--flat saves everything in the one folder, with one info file per generation", () => {
+  const out = tempDir();
+  const result = run(DOWNLOAD, [...RANGE, out, "--flat"], { scenario: september() });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(listFiles(out), [
+    "flux_a_pool-0.jpg",
+    "flux_a_pool-0_aurora-upscaler-creative.jpg",
+    "flux_a_pool-0_aurora-upscaler-creative_2.jpg",
+    "flux_a_pool-0_aurora-upscaler-precise.jpg",
+    "flux_a_pool-1.jpg",
+    "flux_a_pool_info.json",
+    "hailuo-2_3_a_doll-0.mp4",
+    "hailuo-2_3_a_doll_info.json",
+  ]);
+  const pool = readJson(path.join(out, "flux_a_pool_info.json"));
+  assert.deepEqual(pool.files.map((f) => f.type), ["original", "upscale", "upscale", "upscale", "original"]);
+  assert.equal(pool.upscales.length, 3);
+});
+
+test("--flat moves files out of folders made by earlier runs and removes the folders", () => {
+  const out = tempDir();
+  run(DOWNLOAD, [...RANGE, out], { scenario: september() });
+  const before = snapshot(out);
+  fs.writeFileSync(path.join(out, "flux_a_pool-0/.DS_Store"), ""); // Finder's, shouldn't keep the folder
+
+  const dry = run(DOWNLOAD, [...RANGE, out, "--flat", "--dry-run"], { scenario: september() });
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /Would move 4 file\(s\) out of subfolders/);
+  assert.match(dry.stdout, /Would remove 1 emptied subfolder/);
+  assert.ok(fs.existsSync(path.join(out, "flux_a_pool-0/flux_a_pool-0.jpg")));
+
+  const result = run(DOWNLOAD, [...RANGE, out, "--flat"], { scenario: september() });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Saved 0 new file\(s\)/);
+  assert.match(result.stdout, /Moved 4 file\(s\) out of subfolders/);
+  assert.match(result.stdout, /Removed 1 emptied subfolder/);
+  const files = listFiles(out);
+  assert.ok(files.every((f) => !f.includes("/")), files.join(", "));
+  assert.equal(snapshot(out)["flux_a_pool-0.jpg"], before["flux_a_pool-0/flux_a_pool-0.jpg"]);
+  assert.equal(readJson(path.join(out, "flux_a_pool_info.json")).files.length, 5);
+
+  // And back again: without --flat, the upscaled image is grouped in a folder once more.
+  const back = run(DOWNLOAD, [...RANGE, out], { scenario: september() });
+  assert.equal(back.status, 0, back.stderr);
+  assert.ok(listFiles(out).includes("flux_a_pool-0/flux_a_pool-0_aurora-upscaler-precise.jpg"));
+});
+
 test("--upscaled --videos downloads upscales and videos but no original images", () => {
   const out = tempDir();
   run(DOWNLOAD, [...RANGE, out, "--upscaled", "--videos"], { scenario: september() });

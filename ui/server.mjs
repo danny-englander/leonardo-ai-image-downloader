@@ -35,7 +35,7 @@ const MAX_RECENT = 8;
 const MAX_LINES = 5000; // output kept for a page that connects mid-job
 const LOG_RE = /^~leonardo-embed-log_.*\.txt$/;
 // Lines from the scripts that make up the summary at the end of a run.
-const SUMMARY_RE = /^(Done\.|Dry run done\.|Nothing new to tag|Info files:|Moved \d|Would move \d|Skipping \d|Variation types|Skipped embed)/;
+const SUMMARY_RE = /^(Done\.|Dry run done\.|Nothing new to tag|Info files:|Moved \d|Would move \d|Removed \d|Would remove \d|Skipping \d|Variation types|Skipped embed)/;
 
 // ---------- Input validation ----------
 
@@ -87,7 +87,8 @@ export function validateRun(body) {
   // All three on means no flags, the same as the command line's default.
   const kindArgs = chosen.length === flags.length ? [] : chosen.map(([, f]) => f);
 
-  const steps = [{ name: "download", script: DOWNLOAD, args: [body.start, body.end, folder, ...kindArgs, ...dry] }];
+  const flat = body.flat === true ? ["--flat"] : [];
+  const steps = [{ name: "download", script: DOWNLOAD, args: [body.start, body.end, folder, ...kindArgs, ...flat, ...dry] }];
   if (body.embed === true) {
     // A dry run downloads nothing, so an embed dry run after it would only list missing files.
     steps.push(dry.length

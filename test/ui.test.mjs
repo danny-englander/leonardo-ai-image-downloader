@@ -47,6 +47,13 @@ describe("input validation", () => {
     assert.deepEqual(job.steps[1], { name: "embed", script: EMBED, args: [folder, "--force", "--include-signed"] });
   });
 
+  test("passes --flat to the download script only", () => {
+    const folder = tempDir();
+    const { job } = validateRun({ start: "2026-09-01", end: "2026-09-30", folder, flat: true, embed: true });
+    assert.deepEqual(job.steps[0].args, ["2026-09-01", "2026-09-30", folder, "--flat"]);
+    assert.deepEqual(job.steps[1].args, [folder]);
+  });
+
   test("a dry run passes --dry-run to both scripts, and skips embed after a download", () => {
     const folder = tempDir();
     const { job } = validateRun({ start: "2026-09-01", end: "2026-09-30", folder, embed: true, force: true, dryRun: true });

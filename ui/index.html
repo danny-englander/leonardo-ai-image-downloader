@@ -110,6 +110,8 @@
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="originals" checked> Original images</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="upscales" checked> Upscales</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="videos" checked> Videos</label>
+            <label class="choice"><input class="switch" type="checkbox" role="switch" name="flat" checked aria-describedby="flat-note"> Save everything in one folder, no subfolders (--flat)</label>
+            <p class="small muted choice-note" id="flat-note">Easier to import into Lightroom. When off, each upscaled image gets its own subfolder with its upscales. Switching moves files that are already downloaded to match, so re-import them in Lightroom afterwards.</p>
           </fieldset>
 
           <fieldset class="choice-group" aria-describedby="metadata-intro">
@@ -247,7 +249,7 @@
     form.querySelectorAll('[name=mode]').forEach(function (r) { r.onchange = function () { syncMode(); save(); }; });
 
     // ---------- Remember the form (a convenience: the page works without it) ----------
-    var FIELDS = ['start', 'end', 'folder', 'originals', 'upscales', 'videos', 'embed', 'force', 'includeSigned', 'dryRun'];
+    var FIELDS = ['start', 'end', 'folder', 'originals', 'upscales', 'videos', 'flat', 'embed', 'force', 'includeSigned', 'dryRun'];
     function save() {
       var s = { mode: mode() };
       FIELDS.forEach(function (n) { var el = form[n]; s[n] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -391,6 +393,7 @@
         start: form.start.value, end: form.end.value,
         folder: form.folder.value.trim(),
         kinds: { originals: form.originals.checked, upscales: form.upscales.checked, videos: form.videos.checked },
+        flat: form.flat.checked,
         embed: form.embed.checked, force: form.force.checked, includeSigned: form.includeSigned.checked,
         dryRun: form.dryRun.checked,
       };
