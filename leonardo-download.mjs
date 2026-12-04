@@ -18,6 +18,11 @@
 // own folder holding the original, its upscales and a JSON info file (prompt,
 // model, size, seed, date and upscalers). Videos are saved as MP4s next to their thumbnails.
 //
+// Add --flat to save everything straight into the output folder, with no subfolders (easier
+// to import into Lightroom). Each generation then has one info file covering its originals and
+// upscales. Files that earlier runs put in subfolders are moved up, and the emptied subfolders
+// removed. Running again without --flat sorts upscaled images back into subfolders.
+//
 // Re-running only downloads what's new: existing files are never overwritten (the hidden
 // .leonardo-downloaded.json in the folder tracks what's been saved), and info files are only
 // rewritten when new files are added to them.
@@ -49,10 +54,11 @@ const KINDS = { originals: "--originals", upscales: "--upscaled", videos: "--vid
 const anyKind = Object.values(KINDS).some((flag) => args.includes(flag));
 const WANT = Object.fromEntries(Object.entries(KINDS).map(([k, flag]) => [k, !anyKind || args.includes(flag)]));
 const DRY = args.includes("--dry-run");
+const FLAT = args.includes("--flat");
 const [startArg, endArg, outArg = "./leonardo-images"] = args.filter((a) => !a.startsWith("--"));
 
 if (!KEY || !startArg || !endArg) {
-  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos] [--prompt WORD] [--except WORD] [--dry-run]");
+  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos] [--prompt WORD] [--except WORD] [--flat] [--dry-run]");
   console.error("Example: LEONARDO_API_KEY=abc123 node leonardo-download.mjs 2026-09-01 2026-09-30");
   process.exit(1);
 }
@@ -259,9 +265,11 @@ async function main() {
   let moved = 0;
   let infoCreated = 0;
   let infoUpdated = 0;
+  let foldersRemoved = 0;
   let done = false;
   let inRange = 0; // generations in the date range
   let matched = 0; // of those, the ones the prompt filter keeps
+  const movedOut = new Set(); // files a dry run would have moved out of their folder
   const variationTypes = {};
   if (FILTER) console.log(`Only generations whose ${FILTER}.\n`);
 
@@ -287,6 +295,7 @@ async function main() {
       const modelName = modelNames[gen.modelId];
       let firstName = null;
       let anyLoose = false; // something from this generation is saved outside a group folder
+      const oldFolders = []; // with --flat: images whose files an earlier run grouped in a folder
 
       // Work out what to download: each original image and/or its upscales.
       // An image with upscales gets its own folder holding the original, the upscales and an info file.
@@ -319,14 +328,17 @@ async function main() {
         if (WANT.originals && !isVideo) originals.push({ id: img.id, url: img.url, name, type: "original" });
         if (WANT.videos && videoUrl) originals.push({ id: `video:${img.id}`, url: videoUrl, name: `${path.parse(name).name}.mp4`, type: "video" });
 
-        if (upscales.length === 0) {
-          if (originals.length === 0) continue;
-          for (const o of originals) downloads.push({ ...o, dir: "", group: "loose" });
+        const imageKey = img.id ?? `${gen.id}_${i}`;
+        // With --flat, upscales are saved loose too, next to their original.
+        if (FLAT || upscales.length === 0) {
+          if (FLAT && manifest[`folder:${imageKey}`]) oldFolders.push(imageKey);
+          const loose = [...originals, ...upscales];
+          if (loose.length === 0) continue;
+          for (const o of loose) downloads.push({ ...o, dir: "", group: "loose" });
           anyLoose = true;
           continue;
         }
 
-        const imageKey = img.id ?? `${gen.id}_${i}`;
         const dir = await groupFolder(imageKey, name, gen.id);
         const group = `infojson:${imageKey}`;
         infoGroups.push({ key: group, dir, name });
@@ -347,7 +359,7 @@ async function main() {
           // An image saved loose that has since been upscaled: move it into its new group folder.
           if (path.dirname(d.saved) !== (dir || ".") && (await exists(path.join(outArg, d.saved)))) {
             const target = await uniquePath(dir, path.basename(d.saved), gen.id);
-            if (DRY) planned.add(target);
+            if (DRY) { planned.add(target); movedOut.add(path.join(outArg, d.saved)); }
             else await fs.rename(path.join(outArg, d.saved), target);
             d.saved = manifest[id] = path.relative(outArg, target);
             await saveManifest();
@@ -384,6 +396,24 @@ async function main() {
         console.log(`Saved ${file}`);
       }
 
+      // With --flat, remove the folders earlier runs made for these images once their files have
+      // moved out. A folder still holding anything else (e.g. kinds not downloaded this run) stays.
+      for (const imageKey of oldFolders) {
+        const folder = path.join(outArg, manifest[`folder:${imageKey}`]);
+        const info = manifest[`infojson:${imageKey}`];
+        let left;
+        try { left = await fs.readdir(folder); } catch { left = []; }
+        left = left.filter((f) => f !== ".DS_Store" && !movedOut.has(path.join(folder, f))
+          && !(info && f === path.basename(info)));
+        if (left.length) continue;
+        if (!DRY) await fs.rm(folder, { recursive: true, force: true });
+        delete manifest[`folder:${imageKey}`];
+        delete manifest[`infojson:${imageKey}`];
+        await saveManifest();
+        foldersRemoved++;
+        console.log(`${DRY ? "Would remove" : "Removed"} empty folder ${folder}`);
+      }
+
       // Write the info files, listing the files each one covers under their saved names.
       // Images that aren't in a group folder share one info file per generation.
       if (anyLoose && firstName) {
@@ -407,14 +437,19 @@ async function main() {
     await sleep(300); // be gentle with the API
   }
 
+  const movedWhy = FLAT
+    ? "out of subfolders into the main folder"
+    : "into group folders because they now have upscales";
   if (DRY) {
     console.log(`\nDry run done. Would save ${saved} new file(s), skip ${skipped} already downloaded.`);
     console.log(`Info files: would write ${infoCreated} new, update ${infoUpdated} with new files, leave the rest unchanged.`);
-    if (moved) console.log(`Would move ${moved} file(s) into group folders because they now have upscales.`);
+    if (moved) console.log(`Would move ${moved} file(s) ${movedWhy}.`);
+    if (foldersRemoved) console.log(`Would remove ${foldersRemoved} emptied subfolder(s).`);
   } else {
     console.log(`\nDone. Saved ${saved} new file(s), skipped ${skipped} already downloaded.`);
     console.log(`Info files: ${infoCreated} new, ${infoUpdated} updated with new files, the rest unchanged.`);
-    if (moved) console.log(`Moved ${moved} file(s) into group folders because they now have upscales.`);
+    if (moved) console.log(`Moved ${moved} file(s) ${movedWhy}.`);
+    if (foldersRemoved) console.log(`Removed ${foldersRemoved} emptied subfolder(s).`);
   }
   if (FILTER) console.log(`Prompt filter: ${matched} of ${inRange} generation(s) in the date range matched.`);
   if (WANT.upscales) {

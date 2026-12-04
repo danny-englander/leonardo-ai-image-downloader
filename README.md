@@ -98,13 +98,23 @@ node --env-file=.env leonardo-download.mjs 2026-01-01 2026-10-31 ./leonardo-ligh
 
 At the end, the script says how many generations in the date range matched.
 
+### One folder, no subfolders
+
+Each image with upscales normally gets its own subfolder. Add `--flat` to save everything straight into the folder instead, which Lightroom imports much more easily. Each generation then has one info file covering its originals and upscales.
+
+```bash
+node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-october --flat
+```
+
+Running `--flat` on a folder that already has subfolders moves their files up into the main folder and removes the emptied subfolders. Running without it again sorts upscaled images back into subfolders. Either way, files that move need re-importing in Lightroom. Try it with `--dry-run` first to see what would move.
+
 ### Running again
 
 Re-running either script only handles what's new, so you can run a month again at the end of the month:
 
 - Files already downloaded are skipped, and existing files are never overwritten. A file you've deleted from the folder is downloaded again.
 - Info files are only rewritten when new files (such as a new upscale) are added to them.
-- An image downloaded before it was upscaled is moved into its new folder alongside the upscale.
+- An image downloaded before it was upscaled is moved into its new folder alongside the upscale (unless you use `--flat`).
 - The embed script only writes to files it hasn't tagged yet. Add `--force` to re-tag everything.
 
 Each output folder has a hidden `.leonardo-downloaded.json` that records what's been downloaded. Keep it: without it, the next run downloads everything again.
@@ -131,7 +141,7 @@ To use both scripts from a page in your browser instead of the command line:
 npm run ui
 ```
 
-This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), optionally words the prompt must contain (Prompt contains, Except: separate several with commas), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Start. The scripts' output streams in live, with a copy button beside it; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded. Turn on Dry run to preview a run without changing anything; in download mode it skips the embed step, since nothing would be downloaded to tag. Delete from Leonardo is the third mode: see [Deleting from Leonardo](#deleting-from-leonardo).
+This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), optionally words the prompt must contain (Prompt contains, Except: separate several with commas), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download, whether to keep it all in one folder (on by default, for Lightroom), and whether to embed the metadata afterwards, then Start. The scripts' output streams in live, with a copy button beside it; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded. Turn on Dry run to preview a run without changing anything; in download mode it skips the embed step, since nothing would be downloaded to tag. Delete from Leonardo is the third mode: see [Deleting from Leonardo](#deleting-from-leonardo).
 
 - It runs the same two scripts, so everything above still applies, and the command line keeps working.
 - Your API key is read from `.env` on the server and is never sent to the page. Edits to `.env` apply to the next run.
@@ -185,6 +195,8 @@ leonardo-october/
   hailuo-2_3_Clouds_moving-0.mp4                 ← video
   hailuo-2_3_Clouds_moving_info.json
 ```
+
+With `--flat`, the dahlia's original, upscales and info file sit at the top level next to the rest.
 
 - Filenames are the ones Leonardo gave each file. Upscales add the upscaler's name; the same upscaler used twice adds `_2`, `_3`, and so on.
 - If two files would share a name (for example, the same prompt run twice), the first 8 characters of the generation ID are added to the later one.
