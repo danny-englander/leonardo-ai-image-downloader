@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="token" content="__TOKEN__">
   <title>Leonardo AI Downloader</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/kit/theme.css">
   <script>
     try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
@@ -114,12 +115,12 @@
 
           <fieldset class="choice-group" aria-describedby="metadata-intro">
             <legend class="field-label">Metadata</legend>
-            <p class="small muted group-intro" id="metadata-intro">Embedding writes each file's prompt, model, creation date and keywords into the image or video itself, so Lightroom, Bridge, Finder and other apps can show and search them.</p>
+            <p class="small group-intro" id="metadata-intro">Embedding writes each file's prompt, model, creation date and keywords into the image or video itself, so Lightroom, Bridge, Finder and other apps can show and search them.</p>
             <label class="choice" data-download><input class="switch" type="checkbox" role="switch" name="embed"> Embed metadata after download</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="force" aria-describedby="force-note"> Embed again in files that already have it (--force)</label>
-            <p class="small muted choice-note" id="force-note">Files are normally embedded once, and later runs leave them alone. Turn this on to write their metadata again, for example after updating this tool.</p>
+            <p class="small choice-note" id="force-note">Files are normally embedded once, and later runs leave them alone. Turn this on to write their metadata again, for example after updating this tool.</p>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned" aria-describedby="signed-note"> Embed in files with Content Credentials too (--include-signed)</label>
-            <p class="small muted choice-note" id="signed-note">Some files carry a signed record of where they came from (C2PA). They're skipped by default, because changing them makes that record show as tampered.</p>
+            <p class="small choice-note" id="signed-note">Some files carry a signed record of where they came from (C2PA). They're skipped by default, because changing them makes that record show as tampered.</p>
           </fieldset>
 
           <fieldset class="choice-group">
@@ -161,7 +162,7 @@
         <button type="button" class="chip" id="view-log">View log</button>
       </div>
       <div id="log-wrap" hidden style="margin-top:1.5rem">
-        <p class="small muted" style="overflow-wrap:anywhere"><code id="log-name"></code></p>
+        <p class="small" style="overflow-wrap:anywhere"><code id="log-name"></code></p>
         <pre class="pre--bar out" id="log" tabindex="0" aria-label="Embed log"></pre>
       </div>
     </section>

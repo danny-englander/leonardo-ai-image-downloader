@@ -27,6 +27,7 @@ export const DOWNLOAD = path.join(ROOT, "leonardo-download.mjs");
 export const EMBED = path.join(ROOT, "leonardo-embed-metadata.mjs");
 
 const STATIC = {
+  "/favicon.svg": ["favicon.svg", "image/svg+xml"],
   "/kit/theme.css": ["kit/theme.css", "text/css; charset=utf-8"],
   "/fonts/OverusedGrotesk-VF.woff2": ["fonts/OverusedGrotesk-VF.woff2", "font/woff2"],
   "/fonts/SourceCodePro-VF.woff2": ["fonts/SourceCodePro-VF.woff2", "font/woff2"],
