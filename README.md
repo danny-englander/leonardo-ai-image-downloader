@@ -2,9 +2,10 @@
 
 [![CI](https://github.com/danny-englander/leonardo-ai-image-downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/danny-englander/leonardo-ai-image-downloader/actions/workflows/ci.yml)
 
-Two small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) generations:
+Three small Node scripts for backing up your [Leonardo.ai](https://leonardo.ai) generations:
 
 - **`leonardo-download.mjs`** downloads your images, upscales and videos for a date range, keeping Leonardo's filenames, grouping each image with its upscales, and saving a JSON info file with the prompt, model, size, seed and date.
+- **`leonardo-delete.mjs`** deletes generations from your Leonardo account once they're safely downloaded, to clear out space. It only deletes what's fully backed up in a folder, and only previews unless you add `--confirm` (see [Deleting from Leonardo](#deleting-from-leonardo)).
 - **`leonardo-embed-metadata.mjs`** copies that information into the files themselves (EXIF, IPTC and XMP), so it shows up in Lightroom, Bridge, Photoshop and other apps. Files signed with C2PA Content Credentials are skipped by default, so their credentials stay valid (see [Content Credentials](#content-credentials-c2pa)).
 
 ## Requirements
@@ -80,6 +81,23 @@ For example, upscales and videos but not the original images:
 node --env-file=.env leonardo-download.mjs 2026-10-01 2026-10-31 ./leonardo-october-upscales --upscaled --videos
 ```
 
+### Choosing by prompt
+
+To download only generations whose prompt contains a word or phrase, add `--prompt`. Add `--except` to leave some of those out:
+
+```bash
+node --env-file=.env leonardo-download.mjs 2026-01-01 2026-10-31 ./leonardo-lighthouses --prompt "lighthouse*" --except storm
+```
+
+- Matching ignores case and works on whole words, so `cat` finds "Cat" but not "catalog".
+- `*` matches any letters, so `lighthouse*` also finds "lighthouses". Put it in quotes so the shell leaves it alone.
+- A phrase in quotes matches those words in that order: `--prompt "red barn"`.
+- Give `--prompt` more than once to match any of several words: `--prompt cat --prompt dog`. The same goes for `--except`.
+- Only the prompt you typed is searched, not what's in the picture. A generation with no prompt (some videos, for example) never matches `--prompt`.
+- Upscales and videos follow their generation: if its prompt matches, they're included.
+
+At the end, the script says how many generations in the date range matched.
+
 ### Running again
 
 Re-running either script only handles what's new, so you can run a month again at the end of the month:
@@ -113,7 +131,7 @@ To use both scripts from a page in your browser instead of the command line:
 npm run ui
 ```
 
-This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Start. The scripts' output streams in live, with a copy button beside it; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded. Turn on Dry run to preview a run without changing anything; in download mode it skips the embed step, since nothing would be downloaded to tag.
+This starts a small local server and opens the page. Pick the dates (or This month, Last month, 1st–15th, 16th–end), optionally words the prompt must contain (Prompt contains, Except: separate several with commas), choose a folder (Choose… opens the macOS folder picker, and recent folders are remembered), pick what to download and whether to embed the metadata afterwards, then Start. The scripts' output streams in live, with a copy button beside it; at the end you get a summary, Open in Finder and View log. Switch the mode to Embed metadata only to tag a folder you've already downloaded. Turn on Dry run to preview a run without changing anything; in download mode it skips the embed step, since nothing would be downloaded to tag. Delete from Leonardo is the third mode: see [Deleting from Leonardo](#deleting-from-leonardo).
 
 - It runs the same two scripts, so everything above still applies, and the command line keeps working.
 - Your API key is read from `.env` on the server and is never sent to the page. Edits to `.env` apply to the next run.
@@ -122,6 +140,36 @@ This starts a small local server and opens the page. Pick the dates (or This mon
 - Recent folders are kept in `.leonardo-ui.json` here, which git ignores.
 
 The page uses the Swiss Minimal kit (`ui/kit/theme.css`, from release v2026.10.20.3) with the Overused Grotesk and Source Code Pro fonts (`ui/fonts/`, SIL OFL 1.1).
+
+## Deleting from Leonardo
+
+Once a date range is downloaded, you can delete it from your Leonardo account. Give the same folder you downloaded into:
+
+```bash
+node --env-file=.env leonardo-delete.mjs 2026-09-01 2026-09-30 ./leonardo-september
+```
+
+That only previews: it lists each generation as `Would delete` or `Kept` (with the reason), and changes nothing. When the list looks right, run it again with `--confirm` to delete them:
+
+```bash
+node --env-file=.env leonardo-delete.mjs 2026-09-01 2026-09-30 ./leonardo-september --confirm
+```
+
+**Deleting can't be undone.** To keep it safe:
+
+- **Only what's backed up is deleted.** A generation is deleted only if every file the download script saves for it (each image or video, and every upscale) is in the folder's `.leonardo-downloaded.json` and still on disk. If you downloaded with `--upscaled` only, or deleted a file from the folder, that generation is kept.
+- **Whole generations go.** Leonardo deletes a generation with all its images and upscales together; there's no deleting one image out of four.
+- **Your downloads stay.** Nothing in the folder is changed. Each confirmed run adds a log, e.g. `~leonardo-delete-log_2026-11-19T10-15-02-000Z.txt`, listing what it deleted with dates and prompts.
+
+`--prompt` and `--except` work here too, to delete only some generations, for example everything about lighthouses except the stormy ones:
+
+```bash
+node --env-file=.env leonardo-delete.mjs 2026-01-01 2026-10-31 ./leonardo-2026 --prompt "lighthouse*" --except storm
+```
+
+Run it without `--confirm` first and read the prompts in the preview: a loose word can match more than you meant.
+
+On the web page, choose Delete from Leonardo, then Preview deletions. If the preview finds anything, a Delete button appears under the summary, showing how many generations it will delete, and asks once more before it starts. It deletes only what the preview listed; if you change any setting after the preview, it asks you to preview again.
 
 ## What you get
 
@@ -230,7 +278,7 @@ node leonardo-embed-metadata.mjs ./leonardo-october --include-signed
 
 ## Tests
 
-The tests run both scripts and the web page's server against a fake Leonardo API, so they need no API key or network access. The embed tests need ExifTool and are skipped without it.
+The tests run the scripts and the web page's server against a fake Leonardo API, so they need no API key or network access. The embed tests need ExifTool and are skipped without it.
 
 ```bash
 npm test
@@ -256,6 +304,8 @@ Use `minor` or `major` instead of `patch` for bigger changes. This runs the test
 | `LEONARDO_API_KEY is still the placeholder` | Paste your real key into `.env`. |
 | `node: .env: not found` | Create `.env` from `.env.example` (see Setup), and run from this folder. |
 | `Folder not found` (embed script) | Run the download script into that folder first. |
+| `No .leonardo-downloaded.json` (delete script) | Give the folder you downloaded those dates into, so the script can check they're backed up. |
+| `Failed to delete … 404` | The generation was already deleted, or isn't yours. It's left as it is. |
 | `ExifTool not found` | `brew install exiftool` |
 
 ## Reference

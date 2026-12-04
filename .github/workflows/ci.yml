@@ -21,6 +21,7 @@ jobs:
         run: |
           node --check leonardo-download.mjs
           node --check leonardo-embed-metadata.mjs
+          node --check leonardo-delete.mjs
 
       - name: Run tests
         run: npm test

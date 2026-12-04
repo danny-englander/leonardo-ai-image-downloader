@@ -24,7 +24,7 @@ const ui = createUiServer({
   recentFile: path.join(dir, "recent.json"),
   envFile: path.join(dir, "no.env"),
   nodeArgs: ["--import", MOCK],
-  env: { MOCK_SCENARIO: scenario, LEONARDO_API_KEY: "test-api-key" },
+  env: { MOCK_SCENARIO: scenario, MOCK_DELETED: path.join(dir, "deleted.txt"), LEONARDO_API_KEY: "test-api-key" },
 });
 const port = await ui.listen(Number(process.argv[2] ?? 0));
 console.log(`Leonardo UI (mock API) running at http://127.0.0.1:${port}/`);

@@ -22,14 +22,28 @@
 // .leonardo-downloaded.json in the folder tracks what's been saved), and info files are only
 // rewritten when new files are added to them.
 // Add --dry-run to list what would be downloaded, moved and written without changing anything.
+//
+// To download only generations whose prompt contains a word or phrase, add --prompt (and
+// --except to leave some out). Matching ignores case and works on whole words; * matches any
+// letters, e.g. --prompt "lighthouse*" --except storm. See lib/prompt-filter.mjs.
 // Requires Node 24 (see .nvmrc). No npm packages needed.
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isUpscale, videoUrlOf } from "./lib/generation-files.mjs";
+import { takePromptOptions, promptMatcher, describeFilter } from "./lib/prompt-filter.mjs";
 
 const API = "https://cloud.leonardo.ai/api/rest/v1";
 const KEY = process.env.LEONARDO_API_KEY;
-const args = process.argv.slice(2);
+// --prompt and --except take a value, so take them out before reading the other arguments.
+const promptOptions = takePromptOptions(process.argv.slice(2));
+if (promptOptions.error) {
+  console.error(promptOptions.error);
+  process.exit(1);
+}
+const { prompts, excepts, rest: args } = promptOptions;
+const matchesPrompt = promptMatcher(prompts, excepts);
+const FILTER = describeFilter(prompts, excepts);
 // Which kinds of file to download. With none of these options given, everything is downloaded.
 const KINDS = { originals: "--originals", upscales: "--upscaled", videos: "--videos" };
 const anyKind = Object.values(KINDS).some((flag) => args.includes(flag));
@@ -38,7 +52,7 @@ const DRY = args.includes("--dry-run");
 const [startArg, endArg, outArg = "./leonardo-images"] = args.filter((a) => !a.startsWith("--"));
 
 if (!KEY || !startArg || !endArg) {
-  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos] [--dry-run]");
+  console.error("Usage: LEONARDO_API_KEY=key node leonardo-download.mjs START END [OUTDIR] [--originals] [--upscaled] [--videos] [--prompt WORD] [--except WORD] [--dry-run]");
   console.error("Example: LEONARDO_API_KEY=abc123 node leonardo-download.mjs 2026-09-01 2026-09-30");
   process.exit(1);
 }
@@ -122,10 +136,6 @@ function realExtension(buf, fallback) {
 async function setFileTimes(file, date) {
   try { await fs.utimes(file, date, date); } catch {}
 }
-
-// Leonardo stores upscales as "variations" of an image, tagged with a transformType
-// such as UPSCALE or UNIVERSAL_UPSCALER.
-const isUpscale = (v) => /UPSCALE/i.test(v.transformType ?? "") && v.url && v.status !== "FAILED";
 
 // Other settings to include in the info file when they're set (Leonardo's own field names).
 const EXTRA_SETTINGS = [
@@ -250,7 +260,10 @@ async function main() {
   let infoCreated = 0;
   let infoUpdated = 0;
   let done = false;
+  let inRange = 0; // generations in the date range
+  let matched = 0; // of those, the ones the prompt filter keeps
   const variationTypes = {};
+  if (FILTER) console.log(`Only generations whose ${FILTER}.\n`);
 
   while (!done) {
     const data = await getJson(`${API}/generations/user/${userId}?offset=${offset}&limit=${PAGE_SIZE}`);
@@ -264,6 +277,9 @@ async function main() {
 
       if (created > end) continue;           // newer than range, keep paging back
       if (created < start) { done = true; break; } // older than range, stop
+      inRange++;
+      if (!matchesPrompt(gen.prompt)) continue;
+      matched++;
 
       const images = gen.generated_images ?? [];
       const infoGroups = []; // { key, dir, name } for each info file to write after downloading
@@ -297,7 +313,7 @@ async function main() {
           }
         }
 
-        const videoUrl = img.motionMP4URL ?? (/\.mp4$/i.test(img.urls?.asset ?? "") ? img.urls.asset : null);
+        const videoUrl = videoUrlOf(img);
         const originals = [];
         const isVideo = videoUrl || gen.outputType === "VIDEO";
         if (WANT.originals && !isVideo) originals.push({ id: img.id, url: img.url, name, type: "original" });
@@ -400,6 +416,7 @@ async function main() {
     console.log(`Info files: ${infoCreated} new, ${infoUpdated} updated with new files, the rest unchanged.`);
     if (moved) console.log(`Moved ${moved} file(s) into group folders because they now have upscales.`);
   }
+  if (FILTER) console.log(`Prompt filter: ${matched} of ${inRange} generation(s) in the date range matched.`);
   if (WANT.upscales) {
     const seen = Object.entries(variationTypes).map(([t, n]) => `${t} (${n})`).join(", ");
     console.log(`Variation types found in this date range: ${seen || "none"}`);

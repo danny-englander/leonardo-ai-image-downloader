@@ -4,13 +4,17 @@
 //   npm run ui            (or: node ui/server.mjs [--port 4580] [--no-open])
 //
 // It listens on 127.0.0.1 only and opens the page in your browser. The page runs
-// leonardo-download.mjs and leonardo-embed-metadata.mjs unchanged, as child processes, and
-// streams their output live. LEONARDO_API_KEY is read from .env (or the environment) here on
+// leonardo-download.mjs, leonardo-embed-metadata.mjs and leonardo-delete.mjs unchanged, as child
+// processes, and streams their output live. LEONARDO_API_KEY is read from .env (or the environment) here on
 // the server and handed to the download script; it is never sent to the page.
 //
 // Because it writes files and runs commands, every request must carry a matching Host header
 // (blocks DNS rebinding), a same-origin Origin header when it has one (blocks cross-site
 // requests), and every /api request needs the token that is put in the page at launch.
+//
+// Deleting takes two requests: a preview, then a confirm that names that preview. The confirmed
+// run is limited (--only) to the generations the preview listed, and is refused if any setting
+// has changed since, so it never deletes more than the page showed.
 // Requires Node 24. No npm packages needed.
 
 import http from "node:http";
@@ -20,11 +24,13 @@ import crypto from "node:crypto";
 import { parseEnv } from "node:util";
 import { spawn, execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { takePromptOptions } from "../lib/prompt-filter.mjs";
 
 const UI = import.meta.dirname;
 const ROOT = path.join(UI, "..");
 export const DOWNLOAD = path.join(ROOT, "leonardo-download.mjs");
 export const EMBED = path.join(ROOT, "leonardo-embed-metadata.mjs");
+export const DELETE = path.join(ROOT, "leonardo-delete.mjs");
 
 const STATIC = {
   "/favicon.svg": ["favicon.svg", "image/svg+xml"],
@@ -36,7 +42,9 @@ const MAX_RECENT = 8;
 const MAX_LINES = 5000; // output kept for a page that connects mid-job
 const LOG_RE = /^~leonardo-embed-log_.*\.txt$/;
 // Lines from the scripts that make up the summary at the end of a run.
-const SUMMARY_RE = /^(Done\.|Dry run done\.|Nothing new to tag|Info files:|Moved \d|Would move \d|Skipping \d|Variation types|Skipped embed)/;
+const SUMMARY_RE = /^(Done\.|Dry run done\.|Preview done\.|Nothing new to tag|Info files:|Moved \d|Would move \d|Skipping \d|Variation types|Skipped embed|Prompt filter:|Delete log:|\d+ generation\(s\) could not be deleted)/;
+// A generation a delete preview lists, e.g. "Would delete gen-123 (2026-09-20, 4 file(s): a pool)".
+const WOULD_DELETE_RE = /^Would delete (\S+) \(/;
 
 // ---------- Input validation ----------
 
@@ -57,11 +65,24 @@ export function cleanFolder(s) {
 
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
+// The prompt filter boxes: comma-separated words or phrases, as --prompt and --except arguments.
+// Returns { args } or { error }.
+export function promptArgs(body) {
+  const args = [];
+  for (const [field, flag, name] of [["prompt", "--prompt", "Prompt contains"], ["except", "--except", "Except"]]) {
+    const value = body[field] ?? "";
+    if (typeof value !== "string" || value.length > 500) return { error: `${name} must be text of up to 500 characters.` };
+    for (const term of value.split(",").map((t) => t.trim()).filter(Boolean)) args.push(`${flag}=${term}`);
+  }
+  const { error } = takePromptOptions(args);
+  return error ? { error: error.replace(/^--prompt/, "Prompt contains:").replace(/^--except/, "Except:") } : { args };
+}
+
 // Check a run request from the page. Returns { error } or { job } with the steps to run.
 export function validateRun(body) {
   if (!body || typeof body !== "object") return { error: "Expected a JSON object." };
   const mode = body.mode ?? "download";
-  if (mode !== "download" && mode !== "embed") return { error: "Mode must be download or embed." };
+  if (!["download", "embed", "delete"].includes(mode)) return { error: "Mode must be download, embed or delete." };
   const folder = cleanFolder(body.folder);
   if (!folder) return { error: "Folder must be an absolute path, e.g. /Volumes/Drive/Leonardo/2026-10." };
 
@@ -78,6 +99,19 @@ export function validateRun(body) {
 
   if (!isDate(body.start) || !isDate(body.end)) return { error: "Dates must be real dates in YYYY-MM-DD format." };
   if (body.start > body.end) return { error: "The start date must be on or before the end date." };
+  const filter = promptArgs(body);
+  if (filter.error) return { error: filter.error };
+
+  if (mode === "delete") {
+    if (!isDir(folder)) return { error: `Folder not found: ${folder}` };
+    if (!fs.existsSync(path.join(folder, ".leonardo-downloaded.json"))) {
+      return { error: "That folder has no download record (.leonardo-downloaded.json). Choose the folder you downloaded these dates into." };
+    }
+    const args = [body.start, body.end, folder, ...filter.args];
+    // `key` identifies the settings, so a confirm can check they match its preview.
+    return { job: { mode, folder, dryRun: false, confirm: false, key: JSON.stringify(args), steps: [{ name: "delete", script: DELETE, args }] } };
+  }
+
   if (!isDir(folder) && !isDir(path.dirname(folder))) {
     return { error: `Neither the folder nor its parent exists: ${folder}` };
   }
@@ -88,7 +122,7 @@ export function validateRun(body) {
   // All three on means no flags, the same as the command line's default.
   const kindArgs = chosen.length === flags.length ? [] : chosen.map(([, f]) => f);
 
-  const steps = [{ name: "download", script: DOWNLOAD, args: [body.start, body.end, folder, ...kindArgs, ...dry] }];
+  const steps = [{ name: "download", script: DOWNLOAD, args: [body.start, body.end, folder, ...kindArgs, ...filter.args, ...dry] }];
   if (body.embed === true) {
     // A dry run downloads nothing, so an embed dry run after it would only list missing files.
     steps.push(dry.length
@@ -162,8 +196,8 @@ export function createUiServer(options = {}) {
   };
 
   const jobState = () => job && {
-    id: job.id, mode: job.mode, folder: job.folder, dryRun: job.dryRun, running: !job.done,
-    result: job.result ?? null,
+    id: job.id, mode: job.mode, folder: job.folder, dryRun: job.dryRun, confirm: job.confirm ?? false,
+    running: !job.done, result: job.result ?? null,
   };
 
   async function runJob(j) {
@@ -204,7 +238,13 @@ export function createUiServer(options = {}) {
     const summary = j.lines
       .filter((l) => (l.stream !== "info" || /^Skipped embed/.test(l.text)) && SUMMARY_RE.test(l.text.trim()))
       .map((l) => ({ step: l.step, text: l.text.trim() }));
-    j.result = { code, stopped: j.stopped, summary, hasLog: Boolean(newestLog(j.folder)) };
+    j.result = { code, stopped: j.stopped, summary, hasLog: j.mode !== "delete" && Boolean(newestLog(j.folder)) };
+    // A finished delete preview: remember what it listed, for the confirm to delete exactly that.
+    if (j.mode === "delete" && !j.confirm) {
+      const ids = j.lines.filter((l) => l.stream === "stdout").map((l) => WOULD_DELETE_RE.exec(l.text)?.[1]).filter(Boolean);
+      if (code === 0 && !j.stopped) j.previewIds = ids;
+      j.result.deleteCount = j.previewIds?.length ?? 0;
+    }
     j.done = true;
     emitLine("info", j.stopped ? "Stopped." : code === 0 ? "Finished." : `Finished with exit code ${code}.`);
     send("done", jobState());
@@ -296,6 +336,17 @@ export function createUiServer(options = {}) {
       if (job && !job.done) return json(res, 409, { error: "A job is already running." });
       const { error, job: spec } = validateRun(body);
       if (error) return json(res, 400, { error });
+      if (spec.mode === "delete" && body.confirm === true) {
+        // Only straight after its preview, with the same settings, and only what it listed.
+        const preview = job;
+        if (!preview || preview.id !== body.previewId || preview.mode !== "delete" || preview.confirm || !preview.previewIds) {
+          return json(res, 409, { error: "Preview the deletion first, then confirm it." });
+        }
+        if (preview.key !== spec.key) return json(res, 409, { error: "The settings changed since the preview. Preview again." });
+        if (!preview.previewIds.length) return json(res, 409, { error: "The preview found nothing to delete." });
+        spec.confirm = true;
+        spec.steps[0].args.push(`--only=${preview.previewIds.join(",")}`, "--confirm");
+      }
       job = { id: crypto.randomUUID(), ...spec, lines: [], child: null, stopped: false, done: false };
       addRecent(spec.folder);
       send("start", jobState());

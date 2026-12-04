@@ -2,7 +2,7 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createUiServer, validateRun, isDate, cleanFolder, DOWNLOAD, EMBED } from "../ui/server.mjs";
+import { createUiServer, validateRun, isDate, cleanFolder, DOWNLOAD, EMBED, DELETE } from "../ui/server.mjs";
 import { MOCK, MODELS, tempDir, generation, image, upscale, listFiles, hasExifTool } from "./helpers.mjs";
 
 const scenario = {
@@ -80,6 +80,25 @@ describe("input validation", () => {
     for (const [body, message] of cases) assert.match(validateRun(body).error, message, JSON.stringify(body));
   });
 
+  test("passes the prompt boxes to the download as --prompt and --except, one per comma-separated term", () => {
+    const folder = tempDir();
+    const { job } = validateRun({ start: "2026-09-01", end: "2026-09-30", folder, prompt: " lighthouse*, red barn ,", except: "storm" });
+    assert.deepEqual(job.steps[0].args, ["2026-09-01", "2026-09-30", folder, "--prompt=lighthouse*", "--prompt=red barn", "--except=storm"]);
+    assert.match(validateRun({ start: "2026-09-01", end: "2026-09-30", folder, prompt: "*" }).error, /^Prompt contains: .*no letters/);
+    assert.match(validateRun({ start: "2026-09-01", end: "2026-09-30", folder, except: ["x"] }).error, /Except must be text/);
+  });
+
+  test("delete mode needs a folder with a download record, and never confirms by itself", () => {
+    const folder = tempDir();
+    const body = { mode: "delete", start: "2026-09-01", end: "2026-09-30", folder, prompt: "pool", dryRun: true, confirm: true };
+    assert.match(validateRun(body).error, /no download record/);
+    fs.writeFileSync(path.join(folder, ".leonardo-downloaded.json"), "{}");
+    const { job } = validateRun(body);
+    assert.equal(job.confirm, false);
+    assert.deepEqual(job.steps, [{ name: "delete", script: DELETE, args: ["2026-09-01", "2026-09-30", folder, "--prompt=pool"] }]);
+    assert.match(validateRun({ ...body, folder: path.join(folder, "missing") }).error, /Folder not found/);
+  });
+
   test("allows a new folder inside an existing one", () => {
     const folder = path.join(tempDir(), "2026-10");
     assert.ok(validateRun({ start: "2026-10-01", end: "2026-10-31", folder }).job);
@@ -87,7 +106,7 @@ describe("input validation", () => {
 });
 
 describe("server", () => {
-  let ui, base, recentFile;
+  let ui, base, recentFile, deletedFile;
   const opened = [];
 
   before(async () => {
@@ -95,12 +114,13 @@ describe("server", () => {
     const scenarioFile = path.join(dir, "scenario.json");
     fs.writeFileSync(scenarioFile, JSON.stringify(scenario));
     recentFile = path.join(dir, "recent.json");
+    deletedFile = path.join(dir, "deleted.txt");
     ui = createUiServer({
       token: "t".repeat(48),
       recentFile,
       envFile: path.join(dir, "no.env"),
       nodeArgs: ["--import", MOCK],
-      env: { MOCK_SCENARIO: scenarioFile, LEONARDO_API_KEY: "test-api-key", TZ: "UTC" },
+      env: { MOCK_SCENARIO: scenarioFile, MOCK_DELETED: deletedFile, LEONARDO_API_KEY: "test-api-key", TZ: "UTC" },
       chooseFolder: async () => "/Volumes/Picked/",
       openFolder: (p) => opened.push(p),
     });
@@ -261,6 +281,48 @@ describe("server", () => {
   test("reports a folder with no log", async () => {
     const res = await call("GET", `/api/log?folder=${encodeURIComponent(tempDir())}`);
     assert.equal(res.status, 404);
+  });
+
+  // Runs last in this group: it deletes the only generation from the mock API.
+  test("previews a delete, then deletes only what the preview listed once confirmed", async () => {
+    const deleted = () => { try { return fs.readFileSync(deletedFile, "utf8").split("\n").filter(Boolean); } catch { return []; } };
+    const folder = tempDir();
+    const runAndWait = async (body) => {
+      const stream = await connect();
+      const res = await call("POST", "/api/run", { body });
+      assert.equal(res.status, 202, JSON.stringify(await res.clone().json()));
+      return (await stream.untilDone()).find((e) => e.event === "done").data;
+    };
+    await runAndWait({ start: "2026-09-01", end: "2026-09-30", folder });
+
+    const settings = { mode: "delete", start: "2026-09-01", end: "2026-09-30", folder, prompt: "pool" };
+    const confirm = await call("POST", "/api/run", { body: { ...settings, confirm: true, previewId: ui.job.id } });
+    assert.equal(confirm.status, 409, "a download is not a preview");
+
+    const preview = await runAndWait(settings);
+    assert.equal(preview.confirm, false);
+    assert.equal(preview.result.deleteCount, 1);
+    assert.ok(preview.result.summary.some((s) => s.step === "delete" && /^Preview done\. Would delete 1 generation/.test(s.text)),
+      JSON.stringify(preview.result.summary));
+    assert.deepEqual(deleted(), []);
+
+    const changed = await call("POST", "/api/run", { body: { ...settings, prompt: "night", confirm: true, previewId: preview.id } });
+    assert.equal(changed.status, 409);
+    assert.match((await changed.json()).error, /settings changed/);
+    const wrongId = await call("POST", "/api/run", { body: { ...settings, confirm: true, previewId: "nope" } });
+    assert.equal(wrongId.status, 409);
+    assert.deepEqual(deleted(), []);
+
+    const done = await runAndWait({ ...settings, confirm: true, previewId: preview.id });
+    assert.equal(done.confirm, true);
+    assert.equal(done.result.code, 0);
+    assert.ok(ui.job.steps[0].args.includes("--only=gen-pool-1111"));
+    assert.ok(done.result.summary.some((s) => /^Done\. Deleted 1 generation\(s\) from Leonardo\./.test(s.text)));
+    assert.deepEqual(deleted(), ["gen-pool-1111"]);
+
+    // The preview is used up: confirming again is refused.
+    const again = await call("POST", "/api/run", { body: { ...settings, confirm: true, previewId: preview.id } });
+    assert.equal(again.status, 409);
   });
 });
 

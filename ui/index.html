@@ -38,6 +38,10 @@
     .choice-note { margin: -0.5rem 0 0.5rem 3.5rem; max-width: 34rem; }
     .group-intro { margin: 0 0 0.5rem; max-width: 34rem; }
     .error-text { color: var(--accent-text); margin: 0.5rem 0 0; }
+    .field-note { margin: 0.5rem 0 0; max-width: 34rem; }
+    .warning { color: var(--accent-text); font-weight: 500; }
+    .confirm-delete { margin: 0 0 2rem; }
+    .confirm-delete p { margin: 0 0 1rem; max-width: 40rem; }
   </style>
 </head>
 <body>
@@ -64,11 +68,12 @@
         <legend class="field-label">Mode</legend>
         <label class="choice"><input class="radio" type="radio" name="mode" value="download" checked> Download, then optionally embed</label>
         <label class="choice"><input class="radio" type="radio" name="mode" value="embed"> Embed metadata only</label>
+        <label class="choice"><input class="radio" type="radio" name="mode" value="delete"> Delete from Leonardo</label>
       </fieldset>
 
       <div class="grid grid--2" style="margin-top:2rem">
         <div class="stack">
-          <div data-download>
+          <div data-modes="download delete">
             <div class="grid grid--2" style="gap:1.5rem">
               <div>
                 <label class="field-label" for="start">Start date</label>
@@ -87,13 +92,28 @@
             </div>
           </div>
 
+          <div data-modes="download delete">
+            <div class="grid grid--2" style="gap:1.5rem">
+              <div>
+                <label class="field-label" for="prompt">Prompt contains</label>
+                <input class="field" id="prompt" name="prompt" placeholder="lighthouse*, red barn" autocomplete="off" spellcheck="false" aria-describedby="prompt-note">
+              </div>
+              <div>
+                <label class="field-label" for="except">Except</label>
+                <input class="field" id="except" name="except" placeholder="storm" autocomplete="off" spellcheck="false" aria-describedby="prompt-note">
+              </div>
+            </div>
+            <p class="small field-note" id="prompt-note">Leave both empty for every prompt. Matches whole words in any case; separate several with commas. A * matches any letters, so lighthouse* also finds lighthouses.</p>
+          </div>
+
           <div class="folder-row">
             <div>
               <label class="field-label" for="folder">Folder</label>
-              <input class="field" id="folder" name="folder" required placeholder="/Volumes/Drive/Leonardo/2026-10" autocomplete="off" spellcheck="false">
+              <input class="field" id="folder" name="folder" required placeholder="/Volumes/Drive/Leonardo/2026-10" autocomplete="off" spellcheck="false" aria-describedby="folder-note">
             </div>
             <button type="button" class="chip" id="choose">Choose…</button>
           </div>
+          <p class="small field-note" id="folder-note" data-modes="delete" style="margin-top:0.5rem">The folder you downloaded these dates into. It's checked to make sure everything is backed up before anything is deleted.</p>
 
           <div>
             <label class="field-label" for="recent">Recent folders</label>
@@ -106,24 +126,30 @@
         </div>
 
         <div class="stack">
-          <fieldset class="choice-group" data-download>
+          <div class="choice-group" data-modes="delete">
+            <p class="field-label" style="margin:0 0 0.25rem">Delete</p>
+            <p class="small warning group-intro">Deletes whole generations, every image and upscale in them, from your Leonardo account. That can't be undone.</p>
+            <p class="small group-intro">A generation is only deleted if all of its images, videos and upscales are in the folder's download record and still on disk. Anything else is kept. Preview lists what would go, and nothing is deleted until you confirm it.</p>
+          </div>
+
+          <fieldset class="choice-group" data-modes="download">
             <legend class="field-label">Download</legend>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="originals" checked> Original images</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="upscales" checked> Upscales</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="videos" checked> Videos</label>
           </fieldset>
 
-          <fieldset class="choice-group" aria-describedby="metadata-intro">
+          <fieldset class="choice-group" aria-describedby="metadata-intro" data-modes="download embed">
             <legend class="field-label">Metadata</legend>
             <p class="small group-intro" id="metadata-intro">Embedding writes each file's prompt, model, creation date and keywords into the image or video itself, so Lightroom, Bridge, Finder and other apps can show and search them.</p>
-            <label class="choice" data-download><input class="switch" type="checkbox" role="switch" name="embed"> Embed metadata after download</label>
+            <label class="choice" data-modes="download"><input class="switch" type="checkbox" role="switch" name="embed"> Embed metadata after download</label>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="force" aria-describedby="force-note"> Embed again in files that already have it (--force)</label>
             <p class="small choice-note" id="force-note">Files are normally embedded once, and later runs leave them alone. Turn this on to write their metadata again, for example after updating this tool.</p>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="includeSigned" aria-describedby="signed-note"> Embed in files with Content Credentials too (--include-signed)</label>
             <p class="small choice-note" id="signed-note">Some files carry a signed record of where they came from (C2PA). They're skipped by default, because changing them makes that record show as tampered.</p>
           </fieldset>
 
-          <fieldset class="choice-group">
+          <fieldset class="choice-group" data-modes="download embed">
             <legend class="field-label">Preview</legend>
             <label class="choice"><input class="switch" type="checkbox" role="switch" name="dryRun"> Dry run: list what would happen, change nothing (--dry-run)</label>
           </fieldset>
@@ -157,6 +183,10 @@
         <h2 class="h2" id="result-title">Summary</h2>
       </div>
       <ul class="summary" id="summary"></ul>
+      <div class="confirm-delete" id="confirm-wrap" hidden>
+        <p class="small warning" id="confirm-note"></p>
+        <button type="button" class="btn" id="confirm-delete"></button>
+      </div>
       <div class="chip-group">
         <button type="button" class="chip" id="open">Open in Finder</button>
         <button type="button" class="chip" id="view-log">View log</button>
@@ -242,13 +272,14 @@
     // ---------- Mode ----------
     function mode() { return form.querySelector('[name=mode]:checked').value; }
     function syncMode() {
-      var dl = mode() === 'download';
-      document.querySelectorAll('[data-download]').forEach(function (el) { el.hidden = !dl; });
+      var m = mode();
+      document.querySelectorAll('[data-modes]').forEach(function (el) { el.hidden = el.dataset.modes.split(' ').indexOf(m) < 0; });
+      $('run').textContent = m === 'delete' ? 'Preview deletions' : 'Start';
     }
     form.querySelectorAll('[name=mode]').forEach(function (r) { r.onchange = function () { syncMode(); save(); }; });
 
     // ---------- Remember the form (a convenience: the page works without it) ----------
-    var FIELDS = ['start', 'end', 'folder', 'originals', 'upscales', 'videos', 'embed', 'force', 'includeSigned', 'dryRun'];
+    var FIELDS = ['start', 'end', 'prompt', 'except', 'folder', 'originals', 'upscales', 'videos', 'embed', 'force', 'includeSigned', 'dryRun'];
     function save() {
       var s = { mode: mode() };
       FIELDS.forEach(function (n) { var el = form[n]; s[n] = el.type === 'checkbox' ? el.checked : el.value; });
@@ -269,7 +300,7 @@
       if (!form.start.value || !form.end.value) setRange('this');
     }
     form.addEventListener('change', save);
-    form.folder.addEventListener('input', save);
+    form.addEventListener('input', save);
 
     // ---------- Folders ----------
     function showRecent(list) {
@@ -331,7 +362,9 @@
       var r = job && job.result;
       if (!r) { $('result').hidden = true; return; }
       lastFolder = job.folder;
-      $('result-title').textContent = job.dryRun ? 'Summary: dry run' : 'Summary';
+      lastJob = job;
+      var preview = job.mode === 'delete' && !job.confirm;
+      $('result-title').textContent = job.dryRun ? 'Summary: dry run' : preview ? 'Summary: preview' : 'Summary';
       var ul = $('summary');
       ul.innerHTML = '';
       var lines = r.summary.length ? r.summary : [{ text: r.stopped ? 'Stopped before anything finished.' : 'No summary from the scripts. See the output above.' }];
@@ -339,19 +372,27 @@
         var li = document.createElement('li');
         var tag = document.createElement('span');
         tag.className = 'label muted';
-        tag.textContent = s.step === 'embed' ? 'Embed' : s.step ? 'Download' : '';
+        tag.textContent = s.step === 'embed' ? 'Embed' : s.step === 'delete' ? 'Delete' : s.step ? 'Download' : '';
         li.appendChild(tag);
         li.appendChild(document.createTextNode(s.text));
         ul.appendChild(li);
       });
       $('view-log').hidden = !r.hasLog;
+      var n = r.deleteCount || 0;
+      var gens = n + (n === 1 ? ' generation' : ' generations');
+      $('confirm-wrap').hidden = !(preview && n > 0 && r.code === 0 && !r.stopped);
+      $('confirm-note').textContent = 'This deletes the ' + gens + ' listed as "Would delete" in the output from your Leonardo account. It can\'t be undone. Your downloaded copies stay in the folder.';
+      $('confirm-delete').textContent = 'Delete ' + gens + ' from Leonardo';
       $('log-wrap').hidden = true;
       $('result').hidden = false;
     }
 
-    // Status labels say "Dry run: …" while a dry run is going, so it can't be mistaken for the real thing.
-    var dryRun = false;
-    function label(text) { return dryRun ? 'Dry run: ' + text.toLowerCase() : text; }
+    // Status labels say "Dry run: …" or "Preview: …" while one is going, so it can't be mistaken for the real thing.
+    var prefix = '';
+    var lastJob = null;
+    function setPrefix(job) { prefix = !job ? '' : job.dryRun ? 'Dry run: ' : job.mode === 'delete' && !job.confirm ? 'Preview: ' : ''; }
+    function label(text) { return prefix ? prefix + text.toLowerCase() : text; }
+    var STEP_LABELS = { embed: 'Embedding metadata', download: 'Downloading', delete: 'Checking backups' };
 
     function connect() {
       var es = new EventSource('/api/events?token=' + encodeURIComponent(TOKEN));
@@ -359,18 +400,20 @@
         var d = JSON.parse(e.data);
         $('out').textContent = '';
         d.lines.forEach(addLine);
-        dryRun = !!(d.job && d.job.dryRun);
+        setPrefix(d.job);
         if (d.job && d.job.running) setRunning(true, label('Running'));
         else if (d.job) { setRunning(false, label(d.job.result.stopped ? 'Stopped' : 'Finished')); showResult(d.job); }
       });
       es.addEventListener('start', function (e) {
-        dryRun = !!JSON.parse(e.data).dryRun;
+        var started = JSON.parse(e.data);
+        setPrefix(started);
+        STEP_LABELS.delete = started.confirm ? 'Deleting' : 'Checking backups';
         $('out').textContent = '';
         $('result').hidden = true;
         setRunning(true, label('Running'));
       });
       es.addEventListener('step', function (e) {
-        setRunning(true, label(JSON.parse(e.data).name === 'embed' ? 'Embedding metadata' : 'Downloading'));
+        setRunning(true, label(STEP_LABELS[JSON.parse(e.data).name] || 'Running'));
       });
       es.addEventListener('line', function (e) { addLine(JSON.parse(e.data)); });
       es.addEventListener('done', function (e) {
@@ -382,25 +425,43 @@
       });
     }
 
-    form.onsubmit = function (e) {
-      e.preventDefault();
-      if (running) return;
-      var err = $('form-error');
-      err.hidden = true;
-      var body = {
+    function formBody() {
+      return {
         mode: mode(),
         start: form.start.value, end: form.end.value,
+        prompt: form.prompt.value, except: form.except.value,
         folder: form.folder.value.trim(),
         kinds: { originals: form.originals.checked, upscales: form.upscales.checked, videos: form.videos.checked },
         embed: form.embed.checked, force: form.force.checked, includeSigned: form.includeSigned.checked,
         dryRun: form.dryRun.checked,
       };
-      api('POST', '/api/run', body).then(function (r) {
+    }
+
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      if (running) return;
+      var err = $('form-error');
+      err.hidden = true;
+      api('POST', '/api/run', formBody()).then(function (r) {
         showRecent(r.recent);
       }).catch(function (e) {
         err.textContent = e.message;
         err.hidden = false;
       });
+    };
+
+    // Confirming a delete sends the same settings as the preview plus its ID. The server checks
+    // they still match and deletes only what the preview listed.
+    $('confirm-delete').onclick = function () {
+      if (running || !lastJob) return;
+      var n = lastJob.result.deleteCount;
+      var ask = 'Delete ' + n + (n === 1 ? ' generation' : ' generations') + ' from your Leonardo account?\n\nThis can\'t be undone. Your downloaded copies stay in the folder.';
+      if (!window.confirm(ask)) return;
+      var body = formBody();
+      body.mode = 'delete';
+      body.confirm = true;
+      body.previewId = lastJob.id;
+      api('POST', '/api/run', body).catch(function (e) { toast(e.message); });
     };
 
     $('stop').onclick = function () {
