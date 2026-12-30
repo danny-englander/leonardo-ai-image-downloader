@@ -325,3 +325,7 @@ Use `minor` or `major` instead of `patch` for bigger changes. This runs the test
 - [Leonardo.ai API documentation](https://docs.leonardo.ai/docs/getting-started)
 - [ExifTool documentation](https://exiftool.org)
 - [Content Credentials (C2PA)](https://contentcredentials.org)
+
+## License
+
+MIT, see [LICENSE](LICENSE). The Swiss Minimal kit file in `ui/kit/` is MIT too. The fonts in `ui/fonts/` are under the SIL Open Font License 1.1, each with its license file beside it.

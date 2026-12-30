@@ -3,6 +3,7 @@
   "version": "1.0.2",
   "description": "Download Leonardo.ai images, upscales and videos by date range, and embed their metadata.",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24"
