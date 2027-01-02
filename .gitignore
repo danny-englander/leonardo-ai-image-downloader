@@ -13,3 +13,6 @@ leonardo-*/
 # macOS and editor files
 .DS_Store
 *.code-workspace
+
+# Local preview config for the Claude desktop app
+.claude/launch.json
